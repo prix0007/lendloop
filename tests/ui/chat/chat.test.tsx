@@ -6,6 +6,7 @@ import { getFunctionName } from "convex/server";
 const mocks = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
   paginated: { results: [] as unknown[], status: "Exhausted", loadMore: vi.fn() },
+  paginatedError: null as unknown,
   mutations: {} as Record<string, ReturnType<typeof vi.fn>>,
 }));
 
@@ -14,7 +15,10 @@ vi.mock("convex/react", () => ({
     if (args === "skip") return undefined;
     return mocks.queries[fnName(ref)];
   },
-  usePaginatedQuery: () => mocks.paginated,
+  usePaginatedQuery: () => {
+    if (mocks.paginatedError) throw mocks.paginatedError;
+    return mocks.paginated;
+  },
   useMutation: (ref: unknown) => {
     const n = fnName(ref);
     mocks.mutations[n] ??= vi.fn().mockResolvedValue(null);
@@ -36,6 +40,9 @@ import { UnreadBadge } from "@/components/chat/unread-badge";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { ConversationView } from "@/components/chat/conversation-view";
 import { ModerationQueue } from "@/components/chat/moderation-queue";
+import { Composer } from "@/components/chat/composer";
+import { ConvexError } from "convex/values";
+import { act } from "@testing-library/react";
 import { ChatPageClient } from "@/components/chat/chat-page-client";
 import type { Id } from "@/convex/_generated/dataModel";
 
@@ -63,6 +70,7 @@ beforeEach(() => {
   mocks.queries = {};
   mocks.paginated = { results: [], status: "Exhausted", loadMore: vi.fn() };
   mocks.mutations = {};
+  mocks.paginatedError = null;
 });
 
 describe("UnreadBadge", () => {
@@ -252,5 +260,45 @@ describe("ChatPageClient", () => {
     wrap(<ChatPageClient />, "admin");
     fireEvent.click(screen.getByRole("button", { name: "Moderation" }));
     expect(screen.getByText("No reported messages")).toBeInTheDocument();
+  });
+});
+
+describe("Composer rate limit", () => {
+  it("clears the client limit once the window expires", async () => {
+    vi.useFakeTimers();
+    try {
+      const onSend = vi.fn().mockResolvedValue(true);
+      render(<Composer disabledReason={null} onSend={onSend} pending={false} />);
+      const box = screen.getByLabelText("Message");
+      for (let i = 0; i < 30; i++) {
+        fireEvent.change(box, { target: { value: `m${i}` } });
+        await act(async () => {
+          fireEvent.submit(box.closest("form")!);
+        });
+      }
+      fireEvent.change(box, { target: { value: "more" } });
+      expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      await act(async () => {
+        vi.advanceTimersByTime(60_001);
+      });
+      fireEvent.change(box, { target: { value: "again" } });
+      expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("ChatPageClient error handling", () => {
+  it("shows not-found for an inaccessible conversation without crashing the page", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.queries["chat:listConversations"] = [];
+    mocks.paginatedError = new ConvexError({ code: "NOT_FOUND", message: "nope" });
+    wrap(<ChatPageClient />);
+    expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
+    expect(screen.getByText("This resource was not found.")).toBeInTheDocument();
+    spy.mockRestore();
   });
 });
