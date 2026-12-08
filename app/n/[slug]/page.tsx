@@ -1,10 +1,11 @@
-import { RoutePlaceholder } from "@/components/app/placeholder";
+import { PublicCatalog } from "@/components/tenancy/public-catalog";
 
-/** Owner: ui-public-tenancy (task 10.1). Public catalog: api.tenants.publicCatalog({ slug }). */
-export default async function PublicNeighbourhoodPage(_props: PageProps<"/n/[slug]">) {
+/** Public catalog (task 10.1): api.tenants.publicCatalog({ slug }). */
+export default async function PublicNeighbourhoodPage({ params }: PageProps<"/n/[slug]">) {
+  const { slug } = await params;
   return (
-    <main className="mx-auto max-w-3xl p-8">
-      <RoutePlaceholder route="/n/[slug]" owner="ui-public-tenancy" />
+    <main className="mx-auto w-full max-w-3xl p-8">
+      <PublicCatalog slug={slug} />
     </main>
   );
 }
