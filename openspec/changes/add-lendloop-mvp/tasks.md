@@ -22,9 +22,9 @@
 
 ## 3. Tenancy backend (agent: tenancy)
 
-- [ ] 3.1 Implement `tenants.create`, `rename` and `setPublicCatalog` (platform admin), plus `bySlug` (members only, or anyone when the catalog is public) and `myMemberships`, with `users.lastTenantId` updated on switch. Verify: spec `tenancy` neighbourhood scenarios pass as tests.
-- [ ] 3.2 Implement invites per design D16: `create` (returns the token once and stores only its hash), `revoke`, `list` and `redeem` (expiry, uses, approval, already-a-member, rate limit, generic errors). Verify: tests for every invite scenario, plus a check that no plaintext token is stored.
-- [ ] 3.3 Implement `tenants.listPublicTools`: tools only from neighbourhoods with the public catalog on, exactly `{name, category}`, `take(200)`. Verify: spec `public-catalog` scenarios pass as tests, including that private neighbourhoods are excluded.
+- [x] 3.1 Implement `tenants.create`, `rename` and `setPublicCatalog` (platform admin), plus `bySlug` (members only, or anyone when the catalog is public) and `myMemberships`, with `users.lastTenantId` updated on switch. Verify: spec `tenancy` neighbourhood scenarios pass as tests.
+- [x] 3.2 Implement invites per design D16: `create` (returns the token once and stores only its hash), `revoke`, `list` and `redeem` (expiry, uses, approval, already-a-member, rate limit, generic errors). Verify: tests for every invite scenario, plus a check that no plaintext token is stored.
+- [x] 3.3 Implement `tenants.listPublicTools`: tools only from neighbourhoods with the public catalog on, exactly `{name, category}`, `take(200)`. Verify: spec `public-catalog` scenarios pass as tests, including that private neighbourhoods are excluded.
 
 ## 4. Tool listings backend (agent: tools)
 

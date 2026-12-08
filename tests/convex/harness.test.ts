@@ -14,6 +14,6 @@ describe("convex-test harness", () => {
 
   it("reaches function modules", async () => {
     const t = makeT();
-    await expect(t.query(api.tenants.listPublicTools, {})).rejects.toThrow();
+    await expect(t.query(api.tenants.listPublicTools, {})).resolves.toEqual([]);
   });
 });
