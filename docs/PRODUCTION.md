@@ -75,7 +75,15 @@ An audit examines people and process as well as software. Still required:
 
 Before launch and annually after: commission an independent test covering tenant isolation (IDOR across `tenantId`), invite redemption, role escalation, HMAC and replay handling on `/n8n/*` and `/clerk-webhook`, chat XSS and abuse, rate limiting, CSP and header review, and the n8n deployment (editor exposure, credentials, task-runner sandbox). Track findings to closure and retest. Run the repository's isolation and RBAC matrices (`tests/convex/matrix/`) before every release as a regression gate.
 
-## 10. Pre-launch checklist
+## 10. Known limitations (accepted for MVP)
+
+- Overdue status in queries is computed from the server clock at query time, so it refreshes only on the next data change. Production: a daily cron touches state, or the client passes today's date.
+- `listIncoming` and `listMyRequests` cap results at 200 and 100 rows respectively; there is no pagination yet.
+- `dashboard.rebuildCounters` runs as a single transaction. It is an operator tool: run it per table at low traffic.
+- `chat.send` is not audited: messages are themselves the record. Moderation actions are audited.
+- `platform.searchUsers` matches on email prefix only.
+
+## 11. Pre-launch checklist
 
 - [ ] Production Convex deployment with its own env vars and secrets
 - [ ] Clerk production instance, JWT template `convex`, MFA policy, webhook secret
