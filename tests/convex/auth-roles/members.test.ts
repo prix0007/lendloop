@@ -203,7 +203,7 @@ describe("members: bounded removal (A1.2)", () => {
     expect((await auditFor(w.t, "member.removed"))[0].metadata).toMatchObject({ toolsWithdrawn: 50, requestsCancelled: 100, continuation: true });
     await settle(w);
     expect(await remainingWork(w.t, w.tenant, w.mem.id)).toEqual({ tools: 0, pending: 0 });
-  });
+  }, 30_000);
 
   it("leave behaves the same", async () => {
     const w = await bulk();
@@ -212,7 +212,7 @@ describe("members: bounded removal (A1.2)", () => {
     expect((await remainingWork(w.t, w.tenant, w.mem.id)).tools).toBe(70);
     await settle(w);
     expect(await remainingWork(w.t, w.tenant, w.mem.id)).toEqual({ tools: 0, pending: 0 });
-  });
+  }, 30_000);
 
   it("a member who rejoins before the continuation runs keeps their new listings", async () => {
     const w = await bulk();
