@@ -1,19 +1,155 @@
 [
- {"order":1,"group":"1. Scaffold & frozen contracts","owner":"Opus","wave":"Wave 0","done":7,"total":7,"status":"Done"},
- {"order":2,"group":"2. Auth & roles backend","owner":"auth-roles","wave":"Wave 1","done":0,"total":5,"status":"In progress"},
- {"order":3,"group":"3. Tenancy backend","owner":"tenancy","wave":"Wave 1","done":0,"total":3,"status":"In progress"},
- {"order":4,"group":"4. Tool listings backend","owner":"tools","wave":"Wave 1","done":0,"total":3,"status":"In progress"},
- {"order":5,"group":"5. Lending backend","owner":"loans","wave":"Wave 1","done":0,"total":4,"status":"In progress"},
- {"order":6,"group":"6. Integration backend","owner":"integration-backend","wave":"Wave 1","done":0,"total":5,"status":"In progress"},
- {"order":7,"group":"7. Chat backend","owner":"chat-backend","wave":"Wave 1","done":0,"total":5,"status":"In progress"},
- {"order":8,"group":"8. Dashboard backend","owner":"dashboard-backend","wave":"Wave 1","done":0,"total":2,"status":"In progress"},
- {"order":9,"group":"9. n8n workflows & infra","owner":"n8n","wave":"Wave 1","done":0,"total":6,"status":"In progress"},
- {"order":10,"group":"10. Public & tenancy UI","owner":"ui-public-tenancy","wave":"Wave 1","done":0,"total":3,"status":"In progress"},
- {"order":11,"group":"11. Lending UI","owner":"ui-lending","wave":"Wave 1","done":0,"total":3,"status":"In progress"},
- {"order":12,"group":"12. Admin, roles & dashboard UI","owner":"ui-admin-roles-dashboard","wave":"Wave 1","done":0,"total":5,"status":"In progress"},
- {"order":13,"group":"13. Chat UI","owner":"ui-chat","wave":"Wave 1","done":0,"total":3,"status":"In progress"},
- {"order":14,"group":"14. Test harness & e2e","owner":"e2e-harness","wave":"Wave 1","done":0,"total":4,"status":"In progress"},
- {"order":15,"group":"15. Documentation","owner":"docs","wave":"Wave 1","done":0,"total":3,"status":"In progress"},
- {"order":16,"group":"16. Integration & consistency","owner":"Opus","wave":"Wave 2","done":0,"total":4,"status":"Not started"},
- {"order":17,"group":"17. Review & hardening","owner":"Opus + reviewers","wave":"Wave 3","done":0,"total":3,"status":"Not started"}
+ {
+  "order": 1,
+  "group": "1. Scaffold & frozen contracts",
+  "owner": "Opus",
+  "wave": "Wave 0",
+  "done": 7,
+  "total": 7,
+  "status": "Done"
+ },
+ {
+  "order": 2,
+  "group": "2. Auth & roles backend",
+  "owner": "auth-roles",
+  "wave": "Wave 1",
+  "done": 5,
+  "total": 5,
+  "status": "Done"
+ },
+ {
+  "order": 3,
+  "group": "3. Tenancy backend",
+  "owner": "tenancy",
+  "wave": "Wave 1",
+  "done": 3,
+  "total": 3,
+  "status": "Done"
+ },
+ {
+  "order": 4,
+  "group": "4. Tool listings backend",
+  "owner": "tools",
+  "wave": "Wave 1",
+  "done": 3,
+  "total": 3,
+  "status": "Done"
+ },
+ {
+  "order": 5,
+  "group": "5. Lending backend",
+  "owner": "loans",
+  "wave": "Wave 1",
+  "done": 4,
+  "total": 4,
+  "status": "Done"
+ },
+ {
+  "order": 6,
+  "group": "6. Integration backend",
+  "owner": "integration-backend",
+  "wave": "Wave 1",
+  "done": 5,
+  "total": 5,
+  "status": "Done"
+ },
+ {
+  "order": 7,
+  "group": "7. Chat backend",
+  "owner": "chat-backend",
+  "wave": "Wave 1",
+  "done": 5,
+  "total": 5,
+  "status": "Done"
+ },
+ {
+  "order": 8,
+  "group": "8. Dashboard backend",
+  "owner": "dashboard-backend",
+  "wave": "Wave 1",
+  "done": 2,
+  "total": 2,
+  "status": "Done"
+ },
+ {
+  "order": 9,
+  "group": "9. n8n workflows & infra",
+  "owner": "n8n",
+  "wave": "Wave 1",
+  "done": 2,
+  "total": 6,
+  "status": "Merged, open items"
+ },
+ {
+  "order": 10,
+  "group": "10. Public & tenancy UI",
+  "owner": "ui-public-tenancy",
+  "wave": "Wave 1",
+  "done": 3,
+  "total": 3,
+  "status": "Done"
+ },
+ {
+  "order": 11,
+  "group": "11. Lending UI",
+  "owner": "ui-lending",
+  "wave": "Wave 1",
+  "done": 3,
+  "total": 3,
+  "status": "Done"
+ },
+ {
+  "order": 12,
+  "group": "12. Admin, roles & dashboard UI",
+  "owner": "ui-admin-roles-dashboard",
+  "wave": "Wave 1",
+  "done": 5,
+  "total": 5,
+  "status": "Done"
+ },
+ {
+  "order": 13,
+  "group": "13. Chat UI",
+  "owner": "ui-chat",
+  "wave": "Wave 1",
+  "done": 3,
+  "total": 3,
+  "status": "Done"
+ },
+ {
+  "order": 14,
+  "group": "14. Test harness & e2e",
+  "owner": "e2e-harness",
+  "wave": "Wave 1",
+  "done": 2,
+  "total": 4,
+  "status": "Merged, open items"
+ },
+ {
+  "order": 15,
+  "group": "15. Documentation",
+  "owner": "docs",
+  "wave": "Wave 1",
+  "done": 1,
+  "total": 3,
+  "status": "Merged, open items"
+ },
+ {
+  "order": 16,
+  "group": "16. Integration & consistency",
+  "owner": "Opus",
+  "wave": "Wave 2",
+  "done": 1,
+  "total": 4,
+  "status": "In progress"
+ },
+ {
+  "order": 17,
+  "group": "17. Review & hardening",
+  "owner": "Opus + reviewers",
+  "wave": "Wave 3",
+  "done": 0,
+  "total": 3,
+  "status": "In progress"
+ }
 ]

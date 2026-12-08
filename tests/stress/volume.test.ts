@@ -270,7 +270,7 @@ describe("volume: 3k tools / 10k loans / 300 members / 5k messages (limits enfor
     expect(page.page).toHaveLength(50);
     expect(page.isDone).toBe(false);
     const convs = await measure("chat.listConversations(heavy user)", task, () => as(t, heavyBorrower).query(api.chat.listConversations, { tenantId }));
-    expect(convs.length).toBe(151); // 150 loan threads + the channel
+    expect(convs.length).toBe(101); // capped: the 100 newest participations (MAX_CONVERSATIONS) + the channel
     const light = await measure("chat.listConversations(light user)", task, () => as(t, members[200]).query(api.chat.listConversations, { tenantId }));
     expect(light.length).toBeGreaterThanOrEqual(1);
     const unread = await measure("chat.unreadTotal(heavy user)", task, () => as(t, heavyBorrower).query(api.chat.unreadTotal, { tenantId }));
@@ -282,8 +282,8 @@ describe("volume: 3k tools / 10k loans / 300 members / 5k messages (limits enfor
    * other party. buildRows scans up to UNREAD_SCAN (300) messages per conversation, so one reactive recompute of
    * chat.unreadTotal / chat.listConversations reads ~34k message docs, past Convex's 32,000-document scan limit.
    */
-  // DEFECT (marked it.fails until fixed): fails with "Scanned too many documents in a single function execution (limit: 32000)".
-  it.fails("(5b) DEFECT: worst-case unread scan, 200 conversations x 170 unread messages, stays inside the 32k document limit", async ({ task }) => {
+  // Previously a defect (32k scan limit); fixed in Wave 3 with per-conversation message sequence numbers.
+  it("(5b) worst-case unread scan, 200 conversations x 170 unread messages, stays inside the 32k document limit", async ({ task }) => {
     const tid = await seedTenantRow(t, "unread-heavy");
     const [u, v] = await seedPeople(t, tid, 2, "uh");
     const convIds: Id<"conversations">[] = [];

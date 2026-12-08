@@ -99,6 +99,7 @@ async function buildRows(ctx: Ctx, tenantId: Id<"tenants">, viewer: TenantViewer
   const parts = await ctx.db
     .query("conversationParticipants")
     .withIndex("by_user_tenant", (q) => q.eq("userId", me).eq("tenantId", tenantId))
+    .order("desc") // newest conversations first, so the cap drops the oldest, never the newest
     .take(MAX_CONVERSATIONS);
   const partOf = new Map<string, Doc<"conversationParticipants">>(parts.map((p) => [p.conversationId, p]));
 
@@ -222,6 +223,7 @@ export const unreadTotal = query({
     const parts = await ctx.db
       .query("conversationParticipants")
       .withIndex("by_user_tenant", (q) => q.eq("userId", me).eq("tenantId", args.tenantId))
+      .order("desc") // same newest-first window as listConversations
       .take(MAX_CONVERSATIONS);
     const partOf = new Map<string, Doc<"conversationParticipants">>(parts.map((p) => [p.conversationId, p]));
     const convs = new Map<string, Doc<"conversations">>();

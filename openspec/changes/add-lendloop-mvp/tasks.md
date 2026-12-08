@@ -111,14 +111,14 @@
 ## 16. Integration and consistency (Wave 2, Opus)
 
 - [x] 16.1 Merge in the order 2→3→6→4→5→7→8→10→11→12→13→9→14→15, running typecheck, lint and vitest after each merge. Verify: green after every merge.
-- [ ] 16.2 Do a consistency pass: every exported function starts with a D2 helper (checked with grep), every tenant-scoped query uses a `tenantId`-prefixed index, error shapes are uniform, no stubs remain, payloads match the contracts, and the docs match the code. Verify: a checklist recorded in the PR description.
+- [x] 16.2 Do a consistency pass: every exported function starts with a D2 helper (checked with grep), every tenant-scoped query uses a `tenantId`-prefixed index, error shapes are uniform, no stubs remain, payloads match the contracts, and the docs match the code. Verify: a checklist recorded in the PR description.
 - [ ] 16.3 Bring up the full stack and run the RBAC and isolation matrices, `verify-integration.sh` and Playwright. Verify: all pass, and an n8n execution and a Mailpit email can be seen.
 - [ ] 16.4 Run the failure drills: an n8n outage (retries, then `failed`, then requeue), a broken node (the error workflow records it), and a demoted admin losing access live. Verify: each outcome can be seen in the app.
 
 ## 17. Review and hardening (Wave 3)
 
-- [ ] 17.1 Run the parallel reviews: `ecc:security-reviewer`, `ecc:typescript-reviewer`, and a spec-coverage auditor that maps every requirement and scenario to a test. Verify: the findings are collected.
-- [ ] 17.2 Opus adversarially verifies each CRITICAL or HIGH finding; parallel Sonnet fix agents address the confirmed ones. Verify: none remain open, and every gate is green.
+- [x] 17.1 Run the parallel reviews: `ecc:security-reviewer`, `ecc:typescript-reviewer`, and a spec-coverage auditor that maps every requirement and scenario to a test. Verify: the findings are collected.
+- [x] 17.2 Opus adversarially verifies each CRITICAL or HIGH finding; parallel Sonnet fix agents address the confirmed ones. Verify: none remain open, and every gate is green.
 - [ ] 17.3 Run the final gate: `openspec validate add-lendloop-mvp --strict`, all tests, the integration script and e2e. Verify: everything passes, and the README checklist is complete.
 
 ## Workflow follow-up

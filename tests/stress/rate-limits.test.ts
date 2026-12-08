@@ -75,14 +75,23 @@ describe("rate limits", () => {
    * rate limiter's component state, so failed guesses are never counted and invite-token guessing is unthrottled.
    * Expected per D10: the 11th attempt (valid or not) within the hour is RATE_LIMITED. Marked it.fails until fixed.
    */
-  it.fails("(4d) DEFECT: invalid-token redemption attempts are rate limited (11th attempt -> RATE_LIMITED)", async () => {
+  // Was a defect (thrown NOT_FOUND rolled back the limiter); fixed in Wave 3: invalid tokens now
+  // return { status: "invalid" } without throwing, so every guess consumes the inviteRedeem budget.
+  it("(4d) invalid-token redemption attempts are rate limited (11th attempt -> RATE_LIMITED)", async () => {
     const t = makeT();
     const tenantId = await seedTenantRow(t, "rl-invite-bad");
     const [u1] = await seedPeople(t, tenantId, 1, "guesser");
-    const codes: string[] = [];
-    for (let i = 0; i < 25; i++) codes.push(await codeOf(() => as(t, u1).mutation(api.invites.redeem, { token: `guess-${i}` })));
-    expect(codes.slice(0, 10)).toEqual(Array(10).fill("NOT_FOUND"));
-    expect(codes.slice(10)).toContain("RATE_LIMITED");
+    const statuses: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      try {
+        const r = await as(t, u1).mutation(api.invites.redeem, { token: `guess-${i}` });
+        statuses.push(r.status);
+      } catch (e) {
+        statuses.push(await codeOf(() => Promise.reject(e)));
+      }
+    }
+    expect(statuses.slice(0, 10)).toEqual(Array(10).fill("invalid"));
+    expect(statuses.slice(10)).toEqual(["RATE_LIMITED", "RATE_LIMITED"]);
   });
 
   /** Same rollback class for loans: validation/conflict errors after the limiter call do not consume budget. Informational. */
