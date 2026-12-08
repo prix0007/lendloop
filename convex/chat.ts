@@ -376,7 +376,8 @@ export const unblock = mutation({
       .query("blocks")
       .withIndex("by_pair", (q) => q.eq("tenantId", args.tenantId).eq("blockerId", me).eq("blockedId", args.userId))
       .first();
-    if (!existing) return null;
+    // Design D2: a missing or foreign target is NOT_FOUND (same answer for both, so no oracle).
+    if (!existing) throw notFound("Block");
     await ctx.db.delete(existing._id);
     await writeAudit(ctx, {
       tenantId: args.tenantId,

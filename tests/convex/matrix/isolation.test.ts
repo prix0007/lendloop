@@ -3,16 +3,17 @@
  * identifiers from a foreign tenant and must answer NOT_FOUND, identically to a non-existent id
  * (specs: tenancy, access-control "Non-disclosure of foreign resources").
  *
- * Guarded like rbac.test.ts: run with `LENDLOOP_INTEGRATED=1 npm test` on the merged backend.
+ * Runs on every `npm test` (the backend is merged).
  */
 import { describe, expect, it } from "vitest";
-import { makeT } from "../harness";
+import { seedRun, makeT } from "../harness";
 import { call, show } from "./call";
 import { POLICY } from "./policy";
 import { listPublicFunctions, type PublicFn } from "./registry";
 import { buildWorld, synthArgs, type ActorName, type Scope, type World } from "./world";
 
-const integrated = Boolean(process.env.LENDLOOP_INTEGRATED);
+// Backend fully merged (Wave 2): the matrix always runs.
+const integrated = true;
 const fns = await listPublicFunctions();
 
 /** Tenant-scoped functions (member / tenantAdmin tiers, plus adminOrPlatform when given a tenant). */
@@ -23,7 +24,7 @@ const scoped = fns.filter(
 /** Caller who passes the role gate in neighbourhood A for the function's tier. */
 const callerFor = (fn: PublicFn): ActorName => (POLICY[fn.path] === "member" ? "aMember" : "aAdmin");
 
-const hasForeignIdArgs = (fn: PublicFn) => Object.keys(fn.args).some((k) => k !== "tenantId" && JSON.stringify(fn.args[k].fieldType).includes('"id"'));
+const hasForeignIdArgs = (fn: PublicFn) => Object.keys(fn.args).some((k) => k !== "tenantId" && JSON.stringify(fn.args[k].fieldType).includes('"tableName"'));
 
 async function setup() {
   const t = makeT();
@@ -60,7 +61,7 @@ describe.skipIf(!integrated)("tenant isolation matrix", () => {
       const args = mix(fn, world, "A", "B");
       const foreign = await call(t, world, callerFor(fn), fn, args);
       // Delete B's rows; the same ids now refer to nothing at all.
-      await t.run(async (ctx) => {
+      await seedRun(t, async (ctx) => {
         const b = world.scopes.B;
         await ctx.db.delete(b.messages);
         await ctx.db.delete(b.conversations);

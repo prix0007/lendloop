@@ -68,7 +68,8 @@ export const me = query({
   returns: v.union(vMe, v.null()),
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity || !identity.subject) throw unauthenticated();
+    // Optional auth: anonymous and not-yet-provisioned callers both get null (never an error).
+    if (!identity || !identity.subject) return null;
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))

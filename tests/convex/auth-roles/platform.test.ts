@@ -97,7 +97,7 @@ describe("platform (role-management)", () => {
     const rows = await auditFor(t, "oversight.accessed");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ tenantId: tenant, actorId: root.id });
-    await expectCode(asUser(t, outsider).mutation(api.platform.recordOversight, { tenantId: tenant }), "NOT_FOUND");
+    await expectCode(asUser(t, outsider).mutation(api.platform.recordOversight, { tenantId: tenant }), "FORBIDDEN");
     await join(t, tenant, root.id, "member");
     await asUser(t, root).mutation(api.platform.recordOversight, { tenantId: tenant });
     expect(await auditFor(t, "oversight.accessed")).toHaveLength(1);

@@ -103,7 +103,15 @@ export const bySlug = query({
   args: { slug: v.string() },
   returns: v.union(vTenantContext, v.null()),
   handler: async (ctx, { slug }) => {
-    const user = await requireUser(ctx);
+    // Per contract: null (never an error) for anonymous or not-yet-provisioned callers, so the
+    // tenant gate renders "not found" instead of throwing while users.ensure is still running.
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .unique();
+    if (!user) return null;
     if (!isValidSlug(slug)) return null;
     const tenant = await ctx.db
       .query("tenants")

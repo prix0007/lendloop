@@ -110,7 +110,7 @@
 
 ## 16. Integration and consistency (Wave 2, Opus)
 
-- [ ] 16.1 Merge in the order 2→3→6→4→5→7→8→10→11→12→13→9→14→15, running typecheck, lint and vitest after each merge. Verify: green after every merge.
+- [x] 16.1 Merge in the order 2→3→6→4→5→7→8→10→11→12→13→9→14→15, running typecheck, lint and vitest after each merge. Verify: green after every merge.
 - [ ] 16.2 Do a consistency pass: every exported function starts with a D2 helper (checked with grep), every tenant-scoped query uses a `tenantId`-prefixed index, error shapes are uniform, no stubs remain, payloads match the contracts, and the docs match the code. Verify: a checklist recorded in the PR description.
 - [ ] 16.3 Bring up the full stack and run the RBAC and isolation matrices, `verify-integration.sh` and Playwright. Verify: all pass, and an n8n execution and a Mailpit email can be seen.
 - [ ] 16.4 Run the failure drills: an n8n outage (retries, then `failed`, then requeue), a broken node (the error workflow records it), and a demoted admin losing access live. Verify: each outcome can be seen in the app.

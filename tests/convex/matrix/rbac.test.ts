@@ -4,16 +4,17 @@
  * admin-only operations, uniform error contract), role-management (scoped powers, live effect).
  *
  * Guarded: backend modules land in parallel, so this runs only against the merged backend
- * (`LENDLOOP_INTEGRATED=1 npm test`). The always-on coverage guard is policy.test.ts.
+ * on every `npm test`. policy.test.ts also guards that every function has a declared policy.
  */
 import { describe, expect, it } from "vitest";
-import { makeT } from "../harness";
+import { seedRun, makeT } from "../harness";
 import { call, passedGate, show } from "./call";
 import { POLICY } from "./policy";
 import { listPublicFunctions, type PublicFn } from "./registry";
 import { buildWorld, synthArgs, type ActorName } from "./world";
 
-const integrated = Boolean(process.env.LENDLOOP_INTEGRATED);
+// Backend fully merged (Wave 2): the matrix always runs.
+const integrated = true;
 const fns = await listPublicFunctions();
 const byTier = (...tiers: string[]) => fns.filter((f) => tiers.includes(POLICY[f.path]));
 
@@ -149,16 +150,16 @@ describe.skipIf(!integrated)("RBAC matrix: role changes apply to the very next o
     const args = argsFor(fn, world);
     expect(passedGate(await call(t, world, "aAdmin", fn, args))).toBe(true);
 
-    const membership = await t.run((ctx) =>
+    const membership = await seedRun(t, (ctx) =>
       ctx.db
         .query("memberships")
         .withIndex("by_tenant_user", (q) => q.eq("tenantId", world.scopes.A.tenants).eq("userId", world.userIds.aAdmin))
         .unique(),
     );
-    await t.run((ctx) => ctx.db.patch(membership!._id, { role: "member" }));
+    await seedRun(t, (ctx) => ctx.db.patch(membership!._id, { role: "member" }));
     expect(show(await call(t, world, "aAdmin", fn, args))).toBe("FORBIDDEN");
 
-    await t.run((ctx) => ctx.db.patch(membership!._id, { role: "admin" }));
+    await seedRun(t, (ctx) => ctx.db.patch(membership!._id, { role: "admin" }));
     expect(passedGate(await call(t, world, "aAdmin", fn, args))).toBe(true);
   });
 
@@ -167,20 +168,20 @@ describe.skipIf(!integrated)("RBAC matrix: role changes apply to the very next o
     const fn = fns.find((f) => f.path === "tools:list")!;
     const args = argsFor(fn, world);
     expect(passedGate(await call(t, world, "aMember", fn, args))).toBe(true);
-    const membership = await t.run((ctx) =>
+    const membership = await seedRun(t, (ctx) =>
       ctx.db
         .query("memberships")
         .withIndex("by_tenant_user", (q) => q.eq("tenantId", world.scopes.A.tenants).eq("userId", world.userIds.aMember))
         .unique(),
     );
-    await t.run((ctx) => ctx.db.patch(membership!._id, { status: "removed" }));
+    await seedRun(t, (ctx) => ctx.db.patch(membership!._id, { status: "removed" }));
     expect(show(await call(t, world, "aMember", fn, args))).toBe("NOT_FOUND");
   });
 
   it("a user cannot grant themselves any role (self-promotion attempts)", async () => {
     const { t, world } = await setup();
     const setRole = fns.find((f) => f.path === "members:setRole")!;
-    const own = await t.run((ctx) =>
+    const own = await seedRun(t, (ctx) =>
       ctx.db
         .query("memberships")
         .withIndex("by_tenant_user", (q) => q.eq("tenantId", world.scopes.A.tenants).eq("userId", world.userIds.aMember))
@@ -190,9 +191,9 @@ describe.skipIf(!integrated)("RBAC matrix: role changes apply to the very next o
     expect(show(await call(t, world, "aMember", setRole, args))).toBe("FORBIDDEN");
     const setPlatform = fns.find((f) => f.path === "platform:setPlatformAdmin")!;
     expect(show(await call(t, world, "aMember", setPlatform, { userId: world.userIds.aMember, value: true }))).toBe("FORBIDDEN");
-    const user = await t.run((ctx) => ctx.db.get(world.userIds.aMember));
+    const user = await seedRun(t, (ctx) => ctx.db.get(world.userIds.aMember));
     expect(user!.platformAdmin).toBe(false);
-    expect((await t.run((ctx) => ctx.db.get(own!._id)))!.role).toBe("member");
+    expect((await seedRun(t, (ctx) => ctx.db.get(own!._id)))!.role).toBe("member");
   });
 });
 

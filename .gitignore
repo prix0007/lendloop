@@ -50,3 +50,6 @@ next-env.d.ts
 
 # local tooling state
 .claude/settings.local.json
+
+# agent worktrees
+/.claude/worktrees/

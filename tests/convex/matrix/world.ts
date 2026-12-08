@@ -3,7 +3,7 @@
  * Everything is inserted directly (t.run) so it does not depend on any module under test.
  */
 import type { Id } from "../../../convex/_generated/dataModel";
-import { asUser, type T } from "../harness";
+import { seedRun, asUser, type T } from "../harness";
 import type { ArgFields, ArgSpec } from "./registry";
 
 export type Actor = { clerkId: string; email: string; firstName: string };
@@ -53,7 +53,7 @@ const ACTOR_NAMES: ActorName[] = [
 ];
 
 export async function buildWorld(t: T): Promise<World> {
-  return await t.run(async (ctx) => {
+  return await seedRun(t, async (ctx) => {
     const now = Date.now();
     const actors = {} as Record<ActorName, Actor>;
     const userIds = {} as Record<ActorName, Id<"users">>;

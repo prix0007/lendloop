@@ -72,7 +72,7 @@ export const POLICY: Record<string, Tier> = {
   "tenants:rename": "platform",
   // Spec public-catalog: the setting belongs to the neighbourhood; its admins manage it.
   "tenants:setActiveTenant": "member",
-  "tenants:setPublicCatalog": "tenantAdmin",
+  "tenants:setPublicCatalog": "platform", // task 3.1: create/rename/setPublicCatalog are platform-admin only
 
   "tools:create": "member",
   "tools:list": "member",

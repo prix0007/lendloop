@@ -162,6 +162,8 @@ export const recordOversight = mutation({
   args: { tenantId: v.id("tenants") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    // Platform admins only (FORBIDDEN for everyone else); a no-op when the admin is also a member.
+    await requirePlatformAdmin(ctx);
     const viewer = await requireMember(ctx, args.tenantId);
     if (!viewer.oversight) return null;
     await writeAudit(ctx, {

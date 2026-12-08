@@ -216,7 +216,7 @@ describe("neighbourhoods", () => {
     expect(await ctxOf(outsider)).toBeNull();
     expect(await asUser(t, m).query(api.tenants.bySlug, { slug: "nope" })).toBeNull();
     expect(await asUser(t, m).query(api.tenants.bySlug, { slug: "BAD SLUG" })).toBeNull();
-    await expectCode(t.query(api.tenants.bySlug, { slug: "aaa" }), "UNAUTHENTICATED");
+    expect(await t.query(api.tenants.bySlug, { slug: "aaa" })).toBeNull();
   });
 });
 

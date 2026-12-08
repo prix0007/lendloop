@@ -36,7 +36,7 @@ const created = (id: string, email: string, first: string) => ({
 describe("users.me / users.ensure", () => {
   it("rejects anonymous callers with UNAUTHENTICATED", async () => {
     const t = makeT();
-    await expectCode(t.query(api.users.me, {}), "UNAUTHENTICATED");
+    expect(await t.query(api.users.me, {})).toBeNull();
     await expectCode(t.mutation(api.users.ensure, {}), "UNAUTHENTICATED");
   });
 

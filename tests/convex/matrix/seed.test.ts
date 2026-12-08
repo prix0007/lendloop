@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { internal } from "../../../convex/_generated/api";
 import { isOverdue } from "../../../convex/lib/dates";
 import { readAppError } from "../../../convex/lib/errors";
-import { makeT, type T } from "../harness";
+import { seedRun, makeT, type T } from "../harness";
 
 const TABLES = [
   "users",
@@ -18,7 +18,7 @@ const TABLES = [
 ] as const;
 
 async function snapshot(t: T) {
-  return await t.run(async (ctx) => {
+  return await seedRun(t, async (ctx) => {
     const out: Record<string, unknown[]> = {};
     for (const table of TABLES) out[table] = await ctx.db.query(table).collect();
     return out;
