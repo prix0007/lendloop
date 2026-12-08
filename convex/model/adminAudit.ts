@@ -4,14 +4,52 @@
  */
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import type { QueryCtx } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { AuditRow } from "../lib/views";
-import { notImplemented } from "../lib/errors";
+import { requirePlatformAdmin, requireTenantAdmin } from "../lib/auth";
 
 /** tenantId given → that tenant (tenant admin or platform admin). Omitted → platform-wide (platform admin only). */
 export async function auditLogImpl(
-  _ctx: QueryCtx,
-  _args: { tenantId?: Id<"tenants">; paginationOpts: PaginationOptions },
+  ctx: QueryCtx,
+  args: { tenantId?: Id<"tenants">; paginationOpts: PaginationOptions },
 ): Promise<PaginationResult<AuditRow>> {
-  return notImplemented("admin.auditLog");
+  const { tenantId } = args;
+  let page: PaginationResult<AuditRowDoc>;
+  if (tenantId) {
+    await requireTenantAdmin(ctx, tenantId);
+    page = await ctx.db
+      .query("auditLog")
+      .withIndex("by_tenant_at", (q) => q.eq("tenantId", tenantId))
+      .order("desc")
+      .paginate(args.paginationOpts);
+  } else {
+    await requirePlatformAdmin(ctx);
+    page = await ctx.db.query("auditLog").withIndex("by_at").order("desc").paginate(args.paginationOpts);
+  }
+
+  const names = new Map<Id<"users">, string | null>();
+  const rows: AuditRow[] = [];
+  for (const entry of page.page) {
+    let actorFirstName: string | null = null;
+    if (entry.actorId) {
+      if (!names.has(entry.actorId)) {
+        const actor = await ctx.db.get(entry.actorId);
+        names.set(entry.actorId, actor ? actor.firstName : null);
+      }
+      actorFirstName = names.get(entry.actorId) ?? null;
+    }
+    rows.push({
+      _id: entry._id,
+      tenantId: entry.tenantId ?? null,
+      actorFirstName,
+      action: entry.action,
+      targetType: entry.targetType,
+      targetId: entry.targetId,
+      metadata: entry.metadata ?? null,
+      at: entry.at,
+    });
+  }
+  return { ...page, page: rows } as PaginationResult<AuditRow>;
 }
+
+type AuditRowDoc = Doc<"auditLog">;
