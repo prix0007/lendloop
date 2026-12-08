@@ -1,8 +1,6 @@
 /**
  * withdrawTool (spec tool-listings "Pending requests are declined when a listing is withdrawn",
  * admin-moderation removal) and withdrawMember (spec tenancy "Removing a member").
- * Blocks that reach the enqueueLoanEvent / closeLoanThread seams run only when the seams are
- * implemented (LENDLOOP_INTEGRATED=1).
  */
 import { describe, expect, it } from "vitest";
 import { makeT, type T } from "../harness";
@@ -12,7 +10,6 @@ import { withdrawMember } from "../../../convex/model/membership";
 import { readAppError } from "../../../convex/lib/errors";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-const integrated = !!process.env.LENDLOOP_INTEGRATED;
 type Ctx = Parameters<typeof withdrawTool>[0];
 const run = <R,>(t: T, fn: (ctx: Ctx) => Promise<R>) => t.run(async (ctx) => fn(triggers.wrapDB(ctx) as Ctx));
 
@@ -170,7 +167,7 @@ describe("withdrawTool (no seam reached)", () => {
   });
 });
 
-describe.skipIf(!integrated)("withdrawTool (seams implemented)", () => {
+describe("withdrawTool (seams implemented)", () => {
   it("declines every pending request, writes events and audit, leaves other tools alone", async () => {
     const t = makeT();
     const s = await seed(t);
@@ -223,7 +220,7 @@ describe("withdrawMember (no seam reached)", () => {
   });
 });
 
-describe.skipIf(!integrated)("withdrawMember (seams implemented)", () => {
+describe("withdrawMember (seams implemented)", () => {
   it("withdraws listings, cancels the member's own pending requests, removes the membership", async () => {
     const t = makeT();
     const s = await seed(t);

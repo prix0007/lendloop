@@ -28,9 +28,9 @@
 
 ## 4. Tool listings backend (agent: tools)
 
-- [ ] 4.1 Implement `tools.create` and `update` inside the tenant (`tenantId` and `ownerId` taken from the context, never from arguments), with validation, audit entries and counter updates. Verify: spec `tool-listings` create and edit scenarios pass as tests.
-- [ ] 4.2 Implement `tools.remove`: soft delete, CONFLICT while an approved loan is unreturned, auto-decline of pending requests through the outbox, and counters. Verify: tests.
-- [ ] 4.3 Implement `tools.list` (availability, owner first name, per-membership Trusted Lender badge, category filter, no email) and `listMine`. Verify: tests for the availability statuses, that trust doesn't carry across neighbourhoods, and that no email key appears.
+- [x] 4.1 Implement `tools.create` and `update` inside the tenant (`tenantId` and `ownerId` taken from the context, never from arguments), with validation, audit entries and counter updates. Verify: spec `tool-listings` create and edit scenarios pass as tests.
+- [x] 4.2 Implement `tools.remove`: soft delete, CONFLICT while an approved loan is unreturned, auto-decline of pending requests through the outbox, and counters. Verify: tests.
+- [x] 4.3 Implement `tools.list` (availability, owner first name, per-membership Trusted Lender badge, category filter, no email) and `listMine`. Verify: tests for the availability statuses, that trust doesn't carry across neighbourhoods, and that no email key appears.
 
 ## 5. Lending backend (agent: loans)
 
