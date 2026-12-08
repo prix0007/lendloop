@@ -57,8 +57,8 @@
 
 ## 8. Dashboard backend (agent: dashboard-backend)
 
-- [ ] 8.1 Implement `lib/counters.ts` (TableAggregate keyed by `[tenantId, …]`) and internal `counters.rebuild`. Verify: a property test runs randomised operations and then checks the counters against a full recount.
-- [ ] 8.2 Implement `dashboard.tenant` and `dashboard.platform` (figures as in spec `admin-dashboard`, counts only). Verify: tests for the figure scenarios and for FORBIDDEN, plus a performance test on a seeded tenant with 10,000 loans that finishes in under 1 second.
+- [x] 8.1 Implement `lib/counters.ts` (TableAggregate keyed by `[tenantId, …]`) and internal `counters.rebuild`. Verify: a property test runs randomised operations and then checks the counters against a full recount.
+- [x] 8.2 Implement `dashboard.tenant` and `dashboard.platform` (figures as in spec `admin-dashboard`, counts only). Verify: tests for the figure scenarios and for FORBIDDEN, plus a performance test on a seeded tenant with 10,000 loans that finishes in under 1 second.
 
 ## 9. n8n workflows and local infra (agent: n8n)
 
