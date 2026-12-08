@@ -14,7 +14,7 @@ import {
 } from "./lib/contracts";
 import { readAppError } from "./lib/errors";
 import { verify } from "./lib/hmac";
-import { todayUtc } from "./lib/dates";
+import { isIsoDate, todayUtc } from "./lib/dates";
 
 /** Write-back bodies are tiny; anything larger is rejected after authentication. */
 const MAX_BODY_CHARS = 16_384;
@@ -41,7 +41,8 @@ async function authenticate(req: Request): Promise<string | null> {
     timestampHeader: req.headers.get(HEADERS.timestamp),
     signatureHeader: req.headers.get(HEADERS.signature),
     method: req.method,
-    path: new URL(req.url).pathname,
+    // The query string is signed too (overdue-loans paging cursor); POST endpoints have none.
+    path: new URL(req.url).pathname + new URL(req.url).search,
     body: rawBody,
   });
   return result.ok ? rawBody : null;
@@ -100,8 +101,21 @@ function failure(err: unknown): Response {
 export const overdueLoansHandler = httpAction(async (ctx, req) => {
   if ((await authenticate(req)) === null) return unauthorized();
   const today = todayUtc();
-  const loans = await ctx.runQuery(internal.automation.listOverdue, { today });
-  const response: OverdueLoansResponse = { generatedAt: new Date().toISOString(), today, loans };
+  const params = new URL(req.url).searchParams;
+  const afterEndDate = params.get("afterEndDate");
+  const afterLoanId = params.get("afterLoanId");
+  if ((afterEndDate === null) !== (afterLoanId === null)) return badRequest();
+  if (afterEndDate !== null && afterLoanId !== null && (!isIsoDate(afterEndDate) || !afterLoanId || afterLoanId.length > MAX_ID_CHARS)) {
+    return badRequest();
+  }
+  const after = afterEndDate !== null && afterLoanId !== null ? { endDate: afterEndDate, loanId: afterLoanId } : undefined;
+  const { loans, nextCursor } = await ctx.runQuery(internal.automation.listOverdue, { today, ...(after ? { after } : {}) });
+  const response: OverdueLoansResponse & { nextCursor: { endDate: string; loanId: string } | null } = {
+    generatedAt: new Date().toISOString(),
+    today,
+    loans,
+    nextCursor,
+  };
   return json(200, response);
 });
 

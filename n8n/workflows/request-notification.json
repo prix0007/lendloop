@@ -719,7 +719,7 @@
     "timezone": "UTC",
     "errorWorkflow": "lendloop-error-handler",
     "saveDataErrorExecution": "all",
-    "saveDataSuccessExecution": "all",
+    "saveDataSuccessExecution": "none",
     "saveManualExecutions": true
   },
   "pinData": {},

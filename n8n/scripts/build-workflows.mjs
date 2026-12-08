@@ -304,10 +304,15 @@ function overdueReminders() {
     "runOnceForAllItems",
     withSnippet(
       code(
+        "const MAX_PAGES = 50; // hard cap: 50 x 200 loans",
         "const secret = $env.CONVEX_INBOUND_SECRET;",
         "const site = $env.CONVEX_SITE_URL;",
         "if (!secret || !site) throw new Error('CONVEX_INBOUND_SECRET and CONVEX_SITE_URL must be set');",
-        `const path = '${PATHS.overdueLoans}';`,
+        "// Paging: the first run has no cursor; later runs receive the previous page's response (D8).",
+        "if ($runIndex >= MAX_PAGES) throw new Error('overdue-loans pagination exceeded ' + MAX_PAGES + ' pages');",
+        "const cursor = $input.first().json.nextCursor;",
+        "const query = cursor ? '?afterEndDate=' + encodeURIComponent(cursor.endDate) + '&afterLoanId=' + encodeURIComponent(cursor.loanId) : '';",
+        `const path = '${PATHS.overdueLoans}' + query;`,
         "const s = lendloopSignedRequest(secret, 'GET', path, '');",
         "return [{ json: { url: site.replace(/\\/+$/, '') + path, timestamp: s.timestamp, signature: s.signature } }];",
       ),
@@ -390,13 +395,29 @@ function overdueReminders() {
     ),
   );
   const post = signedPost("Write back reminder:<loanId>:<date>", [1920, 300]);
-  const nodes = [schedule, manual, signGet, fetchNode, split, compose, channelIf, email, mock, build, post];
+  const morePages = node("More pages?", "n8n-nodes-base.if", 2.2, [720, 520], {
+    conditions: {
+      options: { caseSensitive: true, leftValue: "", typeValidation: "strict", version: 2 },
+      conditions: [
+        {
+          id: "c1",
+          leftValue: "={{ $json.nextCursor !== null && $json.nextCursor !== undefined }}",
+          rightValue: "",
+          operator: { type: "boolean", operation: "true", singleValue: true },
+        },
+      ],
+      combinator: "and",
+    },
+    options: {},
+  });
+  const nodes = [schedule, manual, signGet, fetchNode, morePages, split, compose, channelIf, email, mock, build, post];
   const link = (n) => [{ node: n.name, type: "main", index: 0 }];
   const connections = {
     [schedule.name]: { main: [link(signGet)] },
     [manual.name]: { main: [link(signGet)] },
     [signGet.name]: { main: [link(fetchNode)] },
-    [fetchNode.name]: { main: [link(split)] },
+    [fetchNode.name]: { main: [[...link(split), ...link(morePages)]] },
+    [morePages.name]: { main: [link(signGet), []] },
     [split.name]: { main: [link(compose)] },
     [compose.name]: { main: [link(channelIf)] },
     [channelIf.name]: { main: [link(email), link(mock)] },
@@ -488,6 +509,12 @@ function startupCheck() {
   return wf;
 }
 
+/** D21 data minimisation: successes are already recorded in automationEvents, so business workflows do not keep them. */
+export const SUCCESS_RETENTION = {
+  "lendloop-request-notification": "none",
+  "lendloop-overdue-reminders": "none",
+};
+
 function workflow(id, name, nodes, connections) {
   return {
     id,
@@ -500,7 +527,7 @@ function workflow(id, name, nodes, connections) {
       timezone: "UTC",
       errorWorkflow: ERROR_WORKFLOW_ID,
       saveDataErrorExecution: "all",
-      saveDataSuccessExecution: "all",
+      saveDataSuccessExecution: SUCCESS_RETENTION[id] ?? "all",
       saveManualExecutions: true,
     },
     pinData: {},
