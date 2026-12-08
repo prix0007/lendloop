@@ -78,7 +78,7 @@
   "wave": "Wave 1",
   "done": 2,
   "total": 6,
-  "status": "Merged, open items"
+  "status": "Blocked: needs Docker/Clerk"
  },
  {
   "order": 10,
@@ -123,7 +123,7 @@
   "wave": "Wave 1",
   "done": 2,
   "total": 4,
-  "status": "Merged, open items"
+  "status": "Blocked: needs Docker/Clerk"
  },
  {
   "order": 15,
@@ -132,24 +132,24 @@
   "wave": "Wave 1",
   "done": 1,
   "total": 3,
-  "status": "Merged, open items"
+  "status": "Needs owner"
  },
  {
   "order": 16,
   "group": "16. Integration & consistency",
   "owner": "Opus",
   "wave": "Wave 2",
-  "done": 1,
+  "done": 2,
   "total": 4,
-  "status": "In progress"
+  "status": "Blocked: needs Docker/Clerk"
  },
  {
   "order": 17,
   "group": "17. Review & hardening",
   "owner": "Opus + reviewers",
   "wave": "Wave 3",
-  "done": 0,
+  "done": 2,
   "total": 3,
-  "status": "In progress"
+  "status": "Blocked: needs Docker/Clerk"
  }
 ]

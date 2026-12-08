@@ -4,3 +4,10 @@ useDefault = true
 [allowlist]
 description = "Placeholders and test fixtures"
 paths = ['''\.env\.example$''', '''n8n/\.env\.example$''', '''tests/fixtures/hmac-vectors\.json$''']
+# Exact fake values used only by tests, and the env-var-name list in docs. Kept narrow on purpose:
+# a real secret in these files would still be reported.
+regexes = [
+  '''stress-inbound-secret-0123456789abcdef''',
+  '''test-(inbound|convex)-secret-0123456789abcdef-xx''',
+  '''^N8N_INBOUND_SECRET$''', # an env var name in docs/PRODUCTION.md, not a value
+]
