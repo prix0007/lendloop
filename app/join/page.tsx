@@ -1,10 +1,10 @@
-import { RoutePlaceholder } from "@/components/app/placeholder";
+import { JoinPageContent } from "@/components/tenancy/join-page-content";
 
-/** Owner: ui-public-tenancy (task 10.2). Shown to signed-in users with no active membership. */
+/** Shown to signed-in users with no active membership (task 10.2). */
 export default function JoinPage() {
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <RoutePlaceholder route="/join" owner="ui-public-tenancy" />
+    <main className="mx-auto w-full max-w-xl p-8">
+      <JoinPageContent />
     </main>
   );
 }

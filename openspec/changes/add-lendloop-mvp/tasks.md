@@ -71,9 +71,9 @@
 
 ## 10. Public, tenancy and onboarding UI (agent: ui-public-tenancy)
 
-- [ ] 10.1 Build the landing page (brand, tagline, public tools, the sign-in button or "Open LendLoop" link) and the `/n/[slug]` public catalog, where a private neighbourhood looks the same as an unknown slug. Verify: Playwright smoke tests.
-- [ ] 10.2 Build the neighbourhood switcher, the `/join` page for users with no membership, `/join/[token]` redemption (success, pending and invalid states), and a "Leave neighbourhood" action. Verify: component tests and the e2e join flow.
-- [ ] 10.3 Review the Wave 0 `proxy.ts` route protection and providers, and add the security headers and CSP in `next.config.ts`. Verify: anonymous access to app routes redirects to sign-in, and `curl -I` shows the headers.
+- [x] 10.1 Build the landing page (brand, tagline, public tools, the sign-in button or "Open LendLoop" link) and the `/n/[slug]` public catalog, where a private neighbourhood looks the same as an unknown slug. Verify: Playwright smoke tests.
+- [x] 10.2 Build the neighbourhood switcher, the `/join` page for users with no membership, `/join/[token]` redemption (success, pending and invalid states), and a "Leave neighbourhood" action. Verify: component tests and the e2e join flow.
+- [x] 10.3 Review the Wave 0 `proxy.ts` route protection and providers, and add the security headers and CSP in `next.config.ts`. Verify: anonymous access to app routes redirects to sign-in, and `curl -I` shows the headers.
 
 ## 11. Lending UI (agent: ui-lending)
 

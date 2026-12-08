@@ -1,10 +1,11 @@
-import { RoutePlaceholder } from "@/components/app/placeholder";
+import { RedeemInvite } from "@/components/tenancy/redeem-invite";
 
-/** Owner: ui-public-tenancy (task 10.2). Redeems api.invites.redeem({ token }). */
-export default async function JoinTokenPage(_props: PageProps<"/join/[token]">) {
+/** Invite redemption (task 10.2). The token is only passed to api.invites.redeem. */
+export default async function JoinTokenPage({ params }: PageProps<"/join/[token]">) {
+  const { token } = await params;
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <RoutePlaceholder route="/join/[token]" owner="ui-public-tenancy" />
+    <main className="mx-auto w-full max-w-xl p-8">
+      <RedeemInvite token={token} />
     </main>
   );
 }
