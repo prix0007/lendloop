@@ -14,6 +14,7 @@ async function snapshot(t: T) {
     outbox: await ctx.db.query("outbox").collect(),
     audit: await ctx.db.query("auditLog").collect(),
     conversations: await ctx.db.query("conversations").collect(),
+    deliveries: (await ctx.db.query("automationEvents").collect()).filter((e) => e.kind === "delivery"),
   }));
 }
 
@@ -117,8 +118,10 @@ describe("transitions", () => {
     const snap = await snapshot(t);
     expect(snap.loans[0]).toMatchObject({ status: "approved" });
     expect(snap.loans[0]!.decidedAt).toBeTypeOf("number");
-    const ev = snap.outbox.find((o) => o.type === "loan.approved")!;
-    expect(ev.payload.recipient.email).toBe(s.borrower.email);
+    const approved = snap.outbox.filter((o) => o.type === "loan.approved");
+    expect(approved).toHaveLength(1);
+    expect(snap.outbox).toHaveLength(2); // requested + approved
+    expect(approved[0]!.payload.recipient.email).toBe(s.borrower.email);
     expect(snap.audit.find((a) => a.action === "loan.approved")).toMatchObject({
       actorId: s.owner.id, metadata: { from: "pending", to: "approved" },
     });
@@ -215,8 +218,14 @@ describe("overlap", () => {
     const s = await seed(t);
     await addLoan(t, s, { status: "approved", ...range(10, 12) });
     const p = await addLoan(t, s, { ...range(12, 14), borrower: s.other });
+    const before = await snapshot(t);
     expect(await code(as(t, s.owner).mutation(api.loans.approve, { tenantId: s.tenantId, loanId: p }))).toBe("CONFLICT");
-    expect((await snapshot(t)).loans.find((l) => l._id === p)!.status).toBe("pending");
+    const after = await snapshot(t);
+    expect(after.loans.find((l) => l._id === p)!.status).toBe("pending");
+    expect(after.outbox).toEqual(before.outbox);
+    expect(after.outbox).toHaveLength(0);
+    expect(after.audit).toEqual(before.audit);
+    expect(after.deliveries).toHaveLength(before.deliveries.length);
   });
 
   it("adjacent ranges are allowed; other pending requests are untouched", async () => {
@@ -257,8 +266,10 @@ describe("overlap", () => {
       expect(ok).toHaveLength(1);
       expect(bad).toHaveLength(1);
       expect((bad[0]!.reason as { data: { code: string } }).data.code).toBe("CONFLICT");
-      const loans = (await snapshot(t)).loans;
-      expect(loans.filter((l) => l.status === "approved")).toHaveLength(1);
+      const snap = await snapshot(t);
+      expect(snap.loans.filter((l) => l.status === "approved")).toHaveLength(1);
+      expect(snap.outbox.filter((o) => o.type === "loan.approved")).toHaveLength(1);
+      expect(snap.audit.filter((a) => a.action === "loan.approved")).toHaveLength(1);
     }
   });
 });
