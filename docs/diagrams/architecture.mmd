@@ -1,0 +1,39 @@
+flowchart LR
+  subgraph Browser
+    UI[Next.js 16 app<br/>React 19, Clerk UI]
+  end
+  subgraph Server[Next.js server]
+    PX[proxy.ts<br/>route protection + CSP]
+  end
+  CK[Clerk<br/>identity + JWT template convex]
+  subgraph Convex[Convex deployment - one shared schema]
+    FN[Public queries/mutations<br/>D2 auth choke point]
+    DB[(13 tables<br/>tenantId-prefixed indexes)]
+    OB[(outbox)]
+    DLV[outbox.deliver action<br/>HMAC sign, 10 s timeout]
+    HTTP[HTTP routes<br/>/clerk-webhook, /n8n/*]
+    CR[cron outbox.sweep 10 min]
+  end
+  subgraph N8N[n8n 2.49.9 self-hosted, Docker]
+    W1[request-notification webhook]
+    W2[overdue-reminders schedule]
+    W3[error workflow]
+  end
+  MP[Mailpit / SMTP]
+  UI -->|HTTPS| PX
+  UI <-->|WebSocket live queries + JWT| FN
+  UI -->|sign-in| CK
+  CK -->|JWT| FN
+  CK -->|Svix-signed webhook| HTTP
+  FN --> DB
+  FN -->|same transaction| OB
+  OB --> DLV
+  CR --> DLV
+  DLV -->|signed POST, N8N_INBOUND_SECRET| W1
+  W2 -->|signed GET /n8n/overdue-loans| HTTP
+  W1 -->|signed write-back, CONVEX_INBOUND_SECRET| HTTP
+  W2 -->|signed write-back| HTTP
+  W3 -->|signed workflow-error| HTTP
+  HTTP --> FN
+  W1 --> MP
+  W2 --> MP
