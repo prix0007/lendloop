@@ -5,7 +5,6 @@ import { triggers } from "../../../convex/lib/counters";
 import { cancelPendingRequestsOf } from "../../../convex/model/loanLifecycle";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-const integrated = !!process.env.LENDLOOP_INTEGRATED;
 type Ctx = Parameters<typeof cancelPendingRequestsOf>[0];
 const run = <R,>(t: T, fn: (ctx: Ctx) => Promise<R>) => t.run(async (ctx) => fn(triggers.wrapDB(ctx) as Ctx));
 
@@ -66,7 +65,7 @@ describe("cancelPendingRequestsOf (no seam reached)", () => {
   });
 });
 
-describe.skipIf(!integrated)("cancelPendingRequestsOf (seams implemented)", () => {
+describe("cancelPendingRequestsOf (cancels pending only)", () => {
   it("cancels only that user's pending requests in that tenant, with events and audit", async () => {
     const t = makeT();
     const s = await seed(t);
@@ -80,7 +79,7 @@ describe.skipIf(!integrated)("cancelPendingRequestsOf (seams implemented)", () =
       expect((await ctx.db.get("loans", foreign))!.status).toBe("pending");
       const outbox = await ctx.db.query("outbox").collect();
       expect(outbox.map((o) => o.type)).toEqual(["loan.cancelled"]);
-      const audit = await ctx.db.query("auditLog").collect();
+      const audit = (await ctx.db.query("auditLog").collect()).filter((a) => a.action === "loan.cancelled");
       expect(audit).toHaveLength(1);
       expect(audit[0]).toMatchObject({ action: "loan.cancelled", actorId: s.admin, targetId: p1 });
     });

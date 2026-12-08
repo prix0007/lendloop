@@ -34,10 +34,10 @@
 
 ## 5. Lending backend (agent: loans)
 
-- [ ] 5.1 Implement `loans.request`: membership check, date rules, rate limit, one pending request per tool, outbox `loan.requested` (including the neighbourhood name), audit, counters, and loan-thread creation through the chat contract. Verify: spec `tool-lending` request scenarios pass as tests.
-- [ ] 5.2 Implement the transitions (`approve` with the overlap check, `decline`, `cancel`, `markReturned`) from one transition table, with outbox events, audit entries and counters, and loan threads made read-only when a loan closes. Verify: tests cover every legal and illegal transition, recipients and read-only threads.
-- [ ] 5.3 Add a concurrency test: two overlapping approvals run in parallel. Verify: exactly one succeeds, across 20 runs.
-- [ ] 5.4 Implement `listMyRequests` and `listIncoming` (tenant-scoped), `activity`, and internal `listOverdueInternal` (cross-tenant, leaves out loans with a `sent` reminder today, limited to 200). Verify: tests for the overdue boundaries.
+- [x] 5.1 Implement `loans.request`: membership check, date rules, rate limit, one pending request per tool, outbox `loan.requested` (including the neighbourhood name), audit, counters, and loan-thread creation through the chat contract. Verify: spec `tool-lending` request scenarios pass as tests.
+- [x] 5.2 Implement the transitions (`approve` with the overlap check, `decline`, `cancel`, `markReturned`) from one transition table, with outbox events, audit entries and counters, and loan threads made read-only when a loan closes. Verify: tests cover every legal and illegal transition, recipients and read-only threads.
+- [x] 5.3 Add a concurrency test: two overlapping approvals run in parallel. Verify: exactly one succeeds, across 20 runs.
+- [x] 5.4 Implement `listMyRequests` and `listIncoming` (tenant-scoped), `activity`, and internal `listOverdueInternal` (cross-tenant, leaves out loans with a `sent` reminder today, limited to 200). Verify: tests for the overdue boundaries.
 
 ## 6. Integration backend (agent: integration-backend)
 
