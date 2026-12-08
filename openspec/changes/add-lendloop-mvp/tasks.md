@@ -77,9 +77,9 @@
 
 ## 11. Lending UI (agent: ui-lending)
 
-- [ ] 11.1 Build `/n/[slug]/tools`: grid with availability and Trusted Lender badges, category filter, and a request dialog with date validation. Verify: component tests.
-- [ ] 11.2 Build `/n/[slug]/my-listings` with create, edit and delete forms, empty state and toasts. Verify: component tests.
-- [ ] 11.3 Build `/n/[slug]/my-requests` and `/n/[slug]/incoming` with actions, an activity slot and an "Open chat" link to each loan's thread. Verify: component tests.
+- [x] 11.1 Build `/n/[slug]/tools`: grid with availability and Trusted Lender badges, category filter, and a request dialog with date validation. Verify: component tests.
+- [x] 11.2 Build `/n/[slug]/my-listings` with create, edit and delete forms, empty state and toasts. Verify: component tests.
+- [x] 11.3 Build `/n/[slug]/my-requests` and `/n/[slug]/incoming` with actions, an activity slot and an "Open chat" link to each loan's thread. Verify: component tests.
 
 ## 12. Admin, roles and dashboard UI (agent: ui-admin-roles-dashboard)
 
