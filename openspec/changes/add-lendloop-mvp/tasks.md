@@ -49,11 +49,11 @@
 
 ## 7. Chat backend (agent: chat-backend)
 
-- [ ] 7.1 Implement the conversation access rules per spec `realtime-chat` and design D17: loan threads, channels (participation derived from membership) and DMs (`openDm` by `dmKey`). Verify: tests that outsiders, removed members and admins without a report all get NOT_FOUND.
-- [ ] 7.2 Implement `send` (trim, 1–2000 characters, rate limit 30/min, block check, read-only check, `lastMessageAt`) and `messages` (paginated, with server-side replacement of hidden and deleted bodies). Verify: tests for every content-rule scenario, and that hidden text never appears in query output.
-- [ ] 7.3 Implement `markRead`, `listConversations` (with unread counts capped at 99) and `unreadTotal`. Verify: tests for the unread scenarios.
-- [ ] 7.4 Implement `block`, `unblock`, `report`, `deleteOwn`, `listReported` and `hide`, all audited. Verify: tests for the moderation scenarios, and that a report unlocks admin access to the DM.
-- [ ] 7.5 Add a test that sends messages and confirms that no outbox row and no outbound fetch is created. Verify: the test passes.
+- [x] 7.1 Implement the conversation access rules per spec `realtime-chat` and design D17: loan threads, channels (participation derived from membership) and DMs (`openDm` by `dmKey`). Verify: tests that outsiders, removed members and admins without a report all get NOT_FOUND.
+- [x] 7.2 Implement `send` (trim, 1–2000 characters, rate limit 30/min, block check, read-only check, `lastMessageAt`) and `messages` (paginated, with server-side replacement of hidden and deleted bodies). Verify: tests for every content-rule scenario, and that hidden text never appears in query output.
+- [x] 7.3 Implement `markRead`, `listConversations` (with unread counts capped at 99) and `unreadTotal`. Verify: tests for the unread scenarios.
+- [x] 7.4 Implement `block`, `unblock`, `report`, `deleteOwn`, `listReported` and `hide`, all audited. Verify: tests for the moderation scenarios, and that a report unlocks admin access to the DM.
+- [x] 7.5 Add a test that sends messages and confirms that no outbox row and no outbound fetch is created. Verify: the test passes.
 
 ## 8. Dashboard backend (agent: dashboard-backend)
 
