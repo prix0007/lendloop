@@ -53,7 +53,7 @@ export function ConversationView({ conversationId }: { conversationId: Id<"conve
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{row?.title ?? "Conversation"}</h2>
         {otherUserId ? (
-          row?.blocked ? (
+          row?.blockedByMe ? (
             <Button
               type="button"
               variant="outline"
@@ -63,6 +63,8 @@ export function ConversationView({ conversationId }: { conversationId: Id<"conve
             >
               Unblock
             </Button>
+          ) : row?.blocked ? (
+            <p className="text-sm text-muted-foreground">You can&apos;t message this person</p>
           ) : (
             <Button
               type="button"

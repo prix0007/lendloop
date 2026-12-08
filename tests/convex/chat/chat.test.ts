@@ -27,6 +27,9 @@ async function seed(t: T) {
     const removed = await mkUser("removed");
     const foreign = await mkUser("foreign");
     const platform = await mkUser("platform", true);
+    for (const tid of [tenantId, otherTenant]) {
+      await ctx.db.insert("oversightGrants", { userId: platform.id, tenantId: tid, expiresAt: now + 60 * 60 * 1000 });
+    }
     await join(owner, tenantId);
     await join(borrower, tenantId);
     await join(outsider, tenantId);
@@ -307,11 +310,60 @@ describe("unread", () => {
           reported: false,
         });
       }
+      // Raw inserts must keep the sequence counter in step (chat.send does this in production).
+      const conv = (await ctx.db.get(s.threadId))!;
+      await ctx.db.patch(s.threadId, { messageSeq: (conv.messageSeq ?? 0) + 150 });
     });
     const capped = (await b.query(api.chat.listConversations, { tenantId: s.tenantId })).find((r) => r._id === s.threadId)!;
     expect(capped.unread).toBe(99);
     expect(capped.title).toBe("Drill");
     expect(capped.loanId).toBe(s.loanId);
+  });
+
+  it("unread stays bounded and capped with many large unread conversations; own messages never count", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    const body = "y".repeat(2000);
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      for (let c = 0; c < 60; c++) {
+        const other = await ctx.db.insert("users", { clerkId: `c_x${c}`, email: `x${c}@e.com`, firstName: `x${c}`, platformAdmin: false, createdAt: now });
+        await ctx.db.insert("memberships", { tenantId: s.tenantId, userId: other, role: "member", trustedLender: false, status: "active", joinedAt: now - 1000 });
+        const dmKey = s.borrower.id < other ? `${s.borrower.id}:${other}` : `${other}:${s.borrower.id}`;
+        const conv = await ctx.db.insert("conversations", { tenantId: s.tenantId, kind: "dm", dmKey, lastMessageAt: now + c, readOnly: false, createdAt: now, ...(c < 30 ? { messageSeq: 150 } : {}) });
+        // Half the rows are "modern" (readSeq), half legacy (scan fallback).
+        await ctx.db.insert("conversationParticipants", { conversationId: conv, tenantId: s.tenantId, userId: s.borrower.id, lastReadAt: 0, ...(c < 30 ? { readSeq: 0 } : {}) });
+        for (let i = 0; i < 150; i++) {
+          await ctx.db.insert("messages", { conversationId: conv, tenantId: s.tenantId, authorId: other, body, createdAt: now + 1 + i, reported: false });
+        }
+      }
+    });
+    const b = asUser(t, s.borrower);
+    const rows = await b.query(api.chat.listConversations, { tenantId: s.tenantId });
+    const dms = rows.filter((r) => r.kind === "dm");
+    expect(dms).toHaveLength(60);
+    for (const r of dms) expect(r.unread).toBe(99);
+    expect(await b.query(api.chat.unreadTotal, { tenantId: s.tenantId })).toBeGreaterThanOrEqual(60 * 99);
+
+    // Own messages never count as unread for the sender.
+    const mine = await asUser(t, s.owner).mutation(api.chat.openDm, { tenantId: s.tenantId, otherUserId: s.outsider.id });
+    const o = asUser(t, s.owner);
+    for (let i = 0; i < 3; i++) await o.mutation(api.chat.send, { tenantId: s.tenantId, conversationId: mine, body: `m${i}` });
+    const ownRow = (await o.query(api.chat.listConversations, { tenantId: s.tenantId })).find((r) => r._id === mine)!;
+    expect(ownRow.unread).toBe(0);
+    const theirRow = (await asUser(t, s.outsider).query(api.chat.listConversations, { tenantId: s.tenantId })).find((r) => r._id === mine)!;
+    expect(theirRow.unread).toBe(3);
+  }, 60_000);
+
+  it("blockedByMe is true only for the blocker", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    const dm = await asUser(t, s.owner).mutation(api.chat.openDm, { tenantId: s.tenantId, otherUserId: s.borrower.id });
+    await asUser(t, s.owner).mutation(api.chat.block, { tenantId: s.tenantId, userId: s.borrower.id });
+    const find = async (u: typeof s.owner) =>
+      (await asUser(t, u).query(api.chat.listConversations, { tenantId: s.tenantId })).find((r) => r._id === dm)!;
+    expect(await find(s.owner)).toMatchObject({ blocked: true, blockedByMe: true });
+    expect(await find(s.borrower)).toMatchObject({ blocked: true, blockedByMe: false });
   });
 
   it("outsider list excludes other people's loan threads and DMs; sorted by recent activity", async () => {

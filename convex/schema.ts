@@ -32,6 +32,19 @@ export default defineSchema({
     .index("by_email", ["email"])
     .index("by_platformAdmin", ["platformAdmin"]),
 
+  /** Tombstones of deleted Clerk users: late webhook / ensure calls must not recreate the user (P5). */
+  deletedClerkIds: defineTable({
+    clerkId: v.string(),
+    deletedAt: v.number(),
+  }).index("by_clerkId", ["clerkId"]),
+
+  /** Short-lived grant created by platform.recordOversight; requireMember demands it for oversight. */
+  oversightGrants: defineTable({
+    userId: v.id("users"),
+    tenantId: v.id("tenants"),
+    expiresAt: v.number(),
+  }).index("by_user_tenant", ["userId", "tenantId"]),
+
   tenants: defineTable({
     slug: v.string(),
     name: v.string(),
@@ -48,11 +61,14 @@ export default defineSchema({
     trustedLender: v.boolean(),
     status: vMembershipStatus,
     joinedAt: v.number(),
+    /** Set when an admin removed/rejected the member: rejoining then always needs approval. */
+    removedByAdmin: v.optional(v.boolean()),
   })
     .index("by_tenant_status", ["tenantId", "status"])
     .index("by_tenant_role_status", ["tenantId", "role", "status"])
     .index("by_tenant_user", ["tenantId", "userId"])
-    .index("by_user", ["userId"]),
+    .index("by_user", ["userId"])
+    .index("by_user_status", ["userId", "status"]),
 
   invites: defineTable({
     tenantId: v.id("tenants"),
@@ -84,6 +100,7 @@ export default defineSchema({
   })
     .index("by_tenant_active_category", ["tenantId", "isActive", "category"])
     .index("by_tenant_owner", ["tenantId", "ownerId"])
+    .index("by_tenant_owner_active", ["tenantId", "ownerId", "isActive"])
     // Cross-tenant public catalog; filtered by tenant.publicCatalog at read time.
     .index("by_active", ["isActive"]),
 
@@ -101,11 +118,13 @@ export default defineSchema({
   })
     .index("by_tenant_tool_status", ["tenantId", "toolId", "status"])
     .index("by_tenant_borrower", ["tenantId", "borrowerId"])
+    .index("by_tenant_borrower_status", ["tenantId", "borrowerId", "status"])
     .index("by_tenant_owner", ["tenantId", "ownerId"])
     .index("by_tenant_status", ["tenantId", "status"])
     .index("by_tenant_created", ["tenantId", "createdAt"])
     // Cross-tenant overdue scan for the platform-level n8n job (design D8).
-    .index("by_status_endDate", ["status", "endDate"]),
+    .index("by_status_endDate", ["status", "endDate"])
+    .index("by_tenant_status_endDate", ["tenantId", "status", "endDate"]),
 
   conversations: defineTable({
     tenantId: v.id("tenants"),
@@ -114,6 +133,8 @@ export default defineSchema({
     /** `${minUserId}:${maxUserId}` for DMs. */
     dmKey: v.optional(v.string()),
     lastMessageAt: v.number(),
+    /** Monotonic message counter for O(1) unread counts; missing = 0. */
+    messageSeq: v.optional(v.number()),
     readOnly: v.boolean(),
     createdAt: v.number(),
   })
@@ -126,6 +147,8 @@ export default defineSchema({
     tenantId: v.id("tenants"),
     userId: v.id("users"),
     lastReadAt: v.number(),
+    /** Highest messageSeq the user has read; missing on legacy rows (bounded scan fallback). */
+    readSeq: v.optional(v.number()),
   })
     .index("by_user_tenant", ["userId", "tenantId"])
     .index("by_conversation_user", ["conversationId", "userId"]),
@@ -156,6 +179,10 @@ export default defineSchema({
     eventId: v.string(),
     type: vLoanEventType,
     loanId: v.id("loans"),
+    /** Recipient user, so account deletion can find and scrub their rows (C1.1, P4.3). */
+    recipientId: v.optional(v.id("users")),
+    /** Acting user (first name appears in the payload); scrubbed on account deletion. */
+    actorId: v.optional(v.id("users")),
     /** Allow-listed LoanEventPayload (lib/contracts.ts), built at write time. */
     payload: v.any(),
     status: vOutboxStatus,
@@ -166,7 +193,9 @@ export default defineSchema({
   })
     .index("by_status_next", ["status", "nextAttemptAt"])
     .index("by_tenant_status", ["tenantId", "status"])
-    .index("by_eventId", ["eventId"]),
+    .index("by_eventId", ["eventId"])
+    .index("by_recipient", ["recipientId"])
+    .index("by_actor", ["actorId"]),
 
   automationEvents: defineTable({
     tenantId: v.optional(v.id("tenants")),

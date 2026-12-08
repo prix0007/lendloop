@@ -2,7 +2,7 @@
 import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./lib/functions";
 import { conflict, forbidden, invalidInput, notFound } from "./lib/errors";
-import { requireMember, requirePlatformAdmin } from "./lib/auth";
+import { OVERSIGHT_GRANT_MS, requirePlatformAdmin } from "./lib/auth";
 import { writeAudit } from "./lib/audit";
 import { membershipsByStatus } from "./lib/counters";
 import { ENV } from "./lib/contracts";
@@ -163,12 +163,30 @@ export const recordOversight = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     // Platform admins only (FORBIDDEN for everyone else); a no-op when the admin is also a member.
-    await requirePlatformAdmin(ctx);
-    const viewer = await requireMember(ctx, args.tenantId);
-    if (!viewer.oversight) return null;
+    // Deliberately not requireMember: that helper demands the very grant this mutation creates.
+    const user = await requirePlatformAdmin(ctx);
+    const tenant = await ctx.db.get(args.tenantId);
+    if (!tenant) throw notFound("Neighbourhood");
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_tenant_user", (q) => q.eq("tenantId", args.tenantId).eq("userId", user._id))
+      .unique();
+    if (membership && membership.status === "active") return null;
+
+    const now = Date.now();
+    const expiresAt = now + OVERSIGHT_GRANT_MS;
+    const grant = await ctx.db
+      .query("oversightGrants")
+      .withIndex("by_user_tenant", (q) => q.eq("userId", user._id).eq("tenantId", args.tenantId))
+      .unique();
+    // One audit row per oversight session: a renewal while the grant is still valid is not re-audited.
+    const renewal = grant !== null && grant.expiresAt > now;
+    if (grant) await ctx.db.patch("oversightGrants", grant._id, { expiresAt });
+    else await ctx.db.insert("oversightGrants", { userId: user._id, tenantId: args.tenantId, expiresAt });
+    if (renewal) return null;
     await writeAudit(ctx, {
       tenantId: args.tenantId,
-      actorId: viewer.user._id,
+      actorId: user._id,
       action: "oversight.accessed",
       targetType: "tenant",
       targetId: args.tenantId,

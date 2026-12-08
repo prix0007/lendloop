@@ -49,3 +49,65 @@ export const join = (
 
 export const auditFor = (t: T, action: string) =>
   t.run(async (ctx) => (await ctx.db.query("auditLog").collect()).filter((a) => a.action === action));
+
+/**
+ * Seeds `tools` active listings owned by `ownerId` and `requests` pending requests made by
+ * `ownerId` on a tool of `lenderId` (bulk, through the aggregate triggers).
+ */
+export async function seedBulkWork(
+  t: T,
+  tenantId: Id<"tenants">,
+  ownerId: Id<"users">,
+  lenderId: Id<"users">,
+  counts: { tools: number; requests: number },
+) {
+  return t.run(async (raw) => {
+    const db = triggers.wrapDB(raw).db;
+    const mkTool = (owner: Id<"users">, i: number) =>
+      db.insert("tools", {
+        tenantId,
+        ownerId: owner,
+        name: `T${i}`,
+        category: "other",
+        condition: "good",
+        description: "d",
+        isActive: true,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+    const toolIds: Id<"tools">[] = [];
+    for (let i = 0; i < counts.tools; i++) toolIds.push(await mkTool(ownerId, i));
+    const lenderTool = await mkTool(lenderId, 9999);
+    const loanIds: Id<"loans">[] = [];
+    for (let i = 0; i < counts.requests; i++) {
+      loanIds.push(
+        await db.insert("loans", {
+          tenantId,
+          toolId: lenderTool,
+          ownerId: lenderId,
+          borrowerId: ownerId,
+          startDate: "2030-01-01",
+          endDate: "2030-01-03",
+          status: "pending",
+          createdAt: 1,
+        }),
+      );
+    }
+    return { toolIds, loanIds };
+  });
+}
+
+/** How many of the member's listings are still active and how many requests still pending. */
+export async function remainingWork(t: T, tenantId: Id<"tenants">, userId: Id<"users">) {
+  return t.run(async (ctx) => {
+    const tools = await ctx.db
+      .query("tools")
+      .withIndex("by_tenant_owner_active", (q) => q.eq("tenantId", tenantId).eq("ownerId", userId).eq("isActive", true))
+      .collect();
+    const pending = await ctx.db
+      .query("loans")
+      .withIndex("by_tenant_borrower_status", (q) => q.eq("tenantId", tenantId).eq("borrowerId", userId).eq("status", "pending"))
+      .collect();
+    return { tools: tools.length, pending: pending.length };
+  });
+}

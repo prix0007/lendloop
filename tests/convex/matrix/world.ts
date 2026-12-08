@@ -66,6 +66,11 @@ export async function buildWorld(t: T): Promise<World> {
     const tenantA = await ctx.db.insert("tenants", { slug: "alpha", name: "Alpha", publicCatalog: true, createdAt: now });
     const tenantB = await ctx.db.insert("tenants", { slug: "bravo", name: "Bravo", publicCatalog: true, createdAt: now });
 
+    // pAdmin has already recorded oversight (platform.recordOversight) for both tenants.
+    for (const tid of [tenantA, tenantB]) {
+      await ctx.db.insert("oversightGrants", { userId: userIds.pAdmin, tenantId: tid, expiresAt: now + 24 * 60 * 60 * 1000 });
+    }
+
     const member = (
       tenantId: Id<"tenants">,
       name: ActorName,

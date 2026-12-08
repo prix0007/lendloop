@@ -75,6 +75,7 @@ describe("admin.listFailedAutomation", () => {
     await addWorkflowError(t, a.tenantId, "n8n-error:1", 10);
     await addWorkflowError(t, undefined, "n8n-error:3", 30);
     const pa = await platformAdmin(t);
+    for (const tid of [a.tenantId, b.tenantId]) await pa.mutation(api.platform.recordOversight, { tenantId: tid });
     const all = await pa.query(api.admin.listFailedAutomation, {});
     expect(new Set(all.failedDeliveries.map((d) => d.tenantId))).toEqual(new Set([a.tenantId, b.tenantId]));
     expect(all.workflowErrors.map((e) => e.createdAt)).toEqual([30, 10]);

@@ -17,6 +17,10 @@ import { redactText } from "./model/automationText";
 
 /** Rows re-dispatched per sweep run (bounded read). */
 const SWEEP_BATCH = 100;
+/** Delivered rows are kept this long for observability, then purged (retention, P4.3). */
+const SETTLED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+/** Rows deleted per purge run (the job reschedules itself while batches come back full). */
+const PURGE_BATCH = 200;
 /** A scheduled retry that fires earlier than this before nextAttemptAt is ignored (sweep/retry race). */
 const EARLY_TOLERANCE_MS = 5_000;
 
@@ -55,13 +59,32 @@ export const deliver = internalAction({
       return null;
     }
 
+    // Signed payloads carry personal data: only https (or http://localhost, in dev with an explicit
+    // flag) is acceptable. The URL is never logged or stored.
+    let parsed: URL | null;
+    try {
+      parsed = new URL(url);
+    } catch {
+      parsed = null;
+    }
+    const isLocal =
+      parsed !== null && ["localhost", "127.0.0.1", "[::1]", "::1"].includes(parsed.hostname);
+    const allowed =
+      parsed !== null &&
+      (parsed.protocol === "https:" ||
+        (parsed.protocol === "http:" && isLocal && process.env[ENV.allowInsecureAutomationUrl] === "1"));
+    if (parsed === null || !allowed) {
+      await ctx.runMutation(internal.outbox.recordResult, { outboxId, ok: false, error: "automation misconfigured" });
+      return null;
+    }
+
     let error: string | undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), OUTBOX_TIMEOUT_MS);
     try {
       const body = JSON.stringify(row.payload);
       const timestamp = Math.floor(Date.now() / 1000);
-      const signature = await sign(secret, { timestamp, method: "POST", path: new URL(url).pathname, body });
+      const signature = await sign(secret, { timestamp, method: "POST", path: parsed.pathname, body });
       const res = await fetch(url, {
         method: "POST",
         headers: {
@@ -72,6 +95,8 @@ export const deliver = internalAction({
         },
         body,
         signal: controller.signal,
+        // A redirect could forward the signed PII payload elsewhere: treat it as a network error.
+        redirect: "error",
       });
       if (!res.ok) error = `HTTP ${res.status}`;
     } catch (e) {
@@ -84,6 +109,12 @@ export const deliver = internalAction({
     return null;
   },
 });
+
+/** Copy of an outbox payload with the recipient and actor personal data blanked. */
+export function scrubPayload(payload: unknown): unknown {
+  const base = payload !== null && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+  return { ...base, recipient: { email: "", firstName: "" }, actor: { firstName: "" } };
+}
 
 /** 2xx → delivered; else attempts++ and schedule backoff, or `failed` after the last retry (audited). */
 export const recordResult = internalMutation({
@@ -101,7 +132,13 @@ export const recordResult = internalMutation({
       .unique();
 
     if (ok) {
-      await ctx.db.patch(outboxId, { status: "delivered", attempts, lastError: undefined });
+      // Once delivered the personal data is no longer needed: drop it from the stored payload (C1.1).
+      await ctx.db.patch(outboxId, {
+        status: "delivered",
+        attempts,
+        lastError: undefined,
+        payload: scrubPayload(row.payload),
+      });
       if (mirror) await ctx.db.patch(mirror._id, { status: "delivered", detail: undefined, updatedAt: now });
       await writeAudit(ctx, {
         tenantId: row.tenantId,
@@ -152,6 +189,25 @@ export const sweep = internalMutation({
       await ctx.db.patch(row._id, { nextAttemptAt: now });
       await ctx.scheduler.runAfter(0, internal.outbox.deliver, { outboxId: row._id });
     }
+    return null;
+  },
+});
+
+/**
+ * Cron (daily): delete delivered rows older than the retention window (30 days) in bounded batches,
+ * rescheduling itself while a batch comes back full. Failed rows are kept for operators.
+ */
+export const purgeSettled = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const cutoff = Date.now() - SETTLED_RETENTION_MS;
+    const old = await ctx.db
+      .query("outbox")
+      .withIndex("by_status_next", (q) => q.eq("status", "delivered").lt("nextAttemptAt", cutoff))
+      .take(PURGE_BATCH);
+    for (const row of old) await ctx.db.delete(row._id);
+    if (old.length === PURGE_BATCH) await ctx.scheduler.runAfter(0, internal.outbox.purgeSettled, {});
     return null;
   },
 });

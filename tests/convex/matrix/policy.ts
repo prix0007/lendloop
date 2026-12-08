@@ -18,6 +18,7 @@ export const POLICY: Record<string, Tier> = {
   "admin:listLoans": "tenantAdmin",
   "admin:removeListing": "tenantAdmin",
   "admin:requeueOutbox": "tenantAdmin",
+  "admin:resolveOrphanedLoan": "tenantAdmin",
 
   "chat:block": "member",
   "chat:deleteOwn": "member",

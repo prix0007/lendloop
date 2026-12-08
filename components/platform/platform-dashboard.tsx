@@ -33,8 +33,8 @@ export function PlatformDashboardView({ data, now }: { data: PlatformDashboardDa
   return (
     <div className="flex flex-col gap-6">
       <FigureGrid title="Platform">
-        <Figure label="Neighbourhoods" value={data.tenants} />
-        <Figure label="Users" value={data.users} />
+        <Figure label="Neighbourhoods" value={data.tenantsSaturated ? `${data.tenants}+` : data.tenants} />
+        <Figure label="Users" value={data.usersSaturated ? `${data.users}+` : data.users} />
         <Figure label="Active members" value={t.activeMembers} />
         <Figure label="Active listings" value={t.activeListings} />
       </FigureGrid>

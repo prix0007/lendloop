@@ -74,6 +74,13 @@ describe("RedeemInvite", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("shows the generic invalid state for status invalid", async () => {
+    mutations.redeem.mockResolvedValue({ status: "invalid", tenantSlug: "" });
+    render(<RedeemInvite token="t" />);
+    expect(await screen.findByText("Invite not valid")).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("does not redeem when unauthenticated", () => {
     convexAuth.isAuthenticated = false;
     render(<RedeemInvite token="t" />);

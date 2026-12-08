@@ -1,10 +1,11 @@
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeT, type T } from "../harness";
+import { api } from "../../../convex/_generated/api";
 import { internal } from "../../../convex/_generated/api";
 import { OUTBOX_BACKOFF_MS, OUTBOX_MAX_ATTEMPTS, OUTBOX_TIMEOUT_MS } from "../../../convex/lib/contracts";
 import { verify } from "../../../convex/lib/hmac";
-import { IN_SECRET, OUT_SECRET, WEBHOOK_URL, enqueue, seedTenant } from "./fixtures";
+import { IN_SECRET, OUT_SECRET, WEBHOOK_URL, asClerk, clerkOf, enqueue, seedTenant } from "./fixtures";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 const row = (t: T, id: Id<"outbox">) => t.run((ctx) => ctx.db.get(id));
@@ -52,7 +53,12 @@ describe("outbox.deliver", () => {
     expect(init.method).toBe("POST");
     const headers = init.headers as Record<string, string>;
     const stored = (await row(t, outboxId))!;
-    expect(init.body).toBe(JSON.stringify(stored.payload));
+    // The wire payload carried the personal data; the stored copy is scrubbed once delivered (C1.1).
+    const sent = JSON.parse(init.body as string) as { recipient: { email: string }; actor: { firstName: string } };
+    expect(sent.recipient.email).toContain("@");
+    expect(sent.actor.firstName).not.toBe("");
+    expect(stored.payload).toMatchObject({ eventId: stored.eventId, recipient: { email: "", firstName: "" }, actor: { firstName: "" } });
+    expect(JSON.stringify(stored.payload)).not.toContain("@");
     expect(headers["X-Idempotency-Key"]).toBe(stored.eventId);
     // The receiver (n8n) can verify with the outbound secret, and only with it.
     const req = {
@@ -214,5 +220,113 @@ describe("outbox.sweep", () => {
     await settle(t);
     expect((await row(t, stuck))!.status).toBe("delivered");
     expect(fetchMock).toHaveBeenCalled();
+  });
+});
+
+describe("outbox.deliver transport safety (CC6.7)", () => {
+  it("refuses a non-https webhook URL: fetch is never called, no URL in lastError", async () => {
+    vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.example.test/webhook/lendloop-loan-event");
+    const t = makeT();
+    const s = await seedTenant(t);
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const outboxId = await enqueue(t, s);
+    await until(async () => (await row(t, outboxId))!.attempts >= 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const r = (await row(t, outboxId))!;
+    expect(r.attempts).toBeGreaterThanOrEqual(1);
+    expect(r.status).not.toBe("delivered");
+    expect(r.lastError).toBe("automation misconfigured");
+    expect(r.lastError).not.toContain("n8n.example.test");
+  });
+
+  it("refuses an unparseable URL", async () => {
+    vi.stubEnv("N8N_WEBHOOK_URL", "not a url");
+    const t = makeT();
+    const s = await seedTenant(t);
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const outboxId = await enqueue(t, s);
+    await until(async () => (await row(t, outboxId))!.attempts >= 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await row(t, outboxId))!.lastError).toBe("automation misconfigured");
+  });
+
+  it("never follows redirects (redirect: error) and a redirect is recorded as a coarse network error", async () => {
+    const t = makeT();
+    const s = await seedTenant(t);
+    const inits: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      inits.push(init);
+      throw new TypeError("redirect mode is set to error");
+    });
+    const outboxId = await enqueue(t, s);
+    await until(async () => (await row(t, outboxId))!.attempts >= 1);
+    expect(inits[0].redirect).toBe("error");
+    expect((await row(t, outboxId))!.lastError).toBe("network error");
+  });
+
+  it("http://localhost is accepted only with the explicit dev flag", async () => {
+    vi.stubEnv("N8N_WEBHOOK_URL", "http://localhost:5678/webhook/lendloop-loan-event");
+    const t = makeT();
+    const s = await seedTenant(t);
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const blocked = await enqueue(t, s);
+    await until(async () => (await row(t, blocked))!.attempts >= 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.stubEnv("ALLOW_INSECURE_AUTOMATION_URL", "1");
+    const allowed = await enqueue(t, s);
+    await settle(t);
+    expect(fetchMock).toHaveBeenCalled();
+    expect((await row(t, allowed))!.status).toBe("delivered");
+  });
+
+  it("a non-local http host stays refused even with the dev flag", async () => {
+    vi.stubEnv("N8N_WEBHOOK_URL", "http://n8n.example.test/webhook/x");
+    vi.stubEnv("ALLOW_INSECURE_AUTOMATION_URL", "1");
+    const t = makeT();
+    const s = await seedTenant(t);
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const outboxId = await enqueue(t, s);
+    await until(async () => (await row(t, outboxId))!.attempts >= 1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("outbox retention and erasure", () => {
+  it("purgeSettled deletes old delivered rows, keeps recent delivered and failed rows", async () => {
+    const t = makeT();
+    const s = await seedTenant(t);
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
+    const oldDelivered = await enqueue(t, s);
+    const recentDelivered = await enqueue(t, s);
+    const failed = await enqueue(t, s);
+    await settle(t);
+    const day = 24 * 60 * 60 * 1000;
+    await t.run(async (ctx) => {
+      await ctx.db.patch(oldDelivered, { nextAttemptAt: Date.now() - 31 * day });
+      await ctx.db.patch(recentDelivered, { nextAttemptAt: Date.now() - 2 * day });
+      await ctx.db.patch(failed, { status: "failed", nextAttemptAt: Date.now() - 90 * day });
+    });
+    await t.mutation(internal.outbox.purgeSettled, {});
+    expect(await row(t, oldDelivered)).toBeNull();
+    expect(await row(t, recentDelivered)).not.toBeNull();
+    expect(await row(t, failed)).not.toBeNull();
+  });
+
+  it("requeue refuses a scrubbed row", async () => {
+    const t = makeT();
+    const s = await seedTenant(t);
+    const outboxId = await enqueue(t, s);
+    await t.run((ctx) =>
+      ctx.db.patch(outboxId, { status: "failed", payload: { recipient: { email: "", firstName: "" }, actor: { firstName: "" } } }),
+    );
+    const admin = await clerkOf(t, s.admin);
+    await expect(
+      asClerk(t, admin).mutation(api.admin.requeueOutbox, { tenantId: s.tenantId, outboxId }),
+    ).rejects.toMatchObject({ data: { code: "CONFLICT" } });
   });
 });

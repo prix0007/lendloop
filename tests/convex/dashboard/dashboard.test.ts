@@ -5,6 +5,7 @@ import { triggers } from "../../../convex/lib/counters";
 import { api } from "../../../convex/_generated/api";
 import { readAppError } from "../../../convex/lib/errors";
 import { addDays, todayUtc } from "../../../convex/lib/dates";
+import { PLATFORM_MAX_USERS, PLATFORM_READ_BUDGET } from "../../../convex/dashboard";
 import { DAY, mkEvent, mkLoan, mkMembership, mkOutbox, mkTenant, mkTool, mkUser, recount } from "./fixtures";
 
 const code = async (p: Promise<unknown>) => {
@@ -124,7 +125,68 @@ describe("dashboard.tenant", () => {
   });
 });
 
+describe("overdue boundary (by_tenant_status_endDate)", () => {
+  it("endDate == today is not overdue; yesterday is; returned-at rows are ignored; listLoans agrees", async () => {
+    const t = makeT();
+    const admin = await mkUser(t, "admin");
+    const tid = await mkTenant(t, "edge");
+    await mkMembership(t, tid, admin.id, "admin");
+    const tool = await mkTool(t, tid, admin.id);
+    const today = todayUtc();
+    const past = addDays(today, -10);
+    await mkLoan(t, tid, tool, admin.id, admin.id, { status: "approved", startDate: past, endDate: today });
+    await mkLoan(t, tid, tool, admin.id, admin.id, { status: "approved", startDate: past, endDate: addDays(today, -1) });
+    await mkLoan(t, tid, tool, admin.id, admin.id, { status: "approved", startDate: past, endDate: addDays(today, -1), returnedAt: Date.now() });
+    const d = await asUser(t, admin).query(api.dashboard.tenant, { tenantId: tid });
+    expect(d.overdue).toBe(1);
+    expect(d.onLoan).toBe(2);
+    const list = await asUser(t, admin).query(api.admin.listLoans, {
+      tenantId: tid,
+      overdueOnly: true,
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+    expect(list.page).toHaveLength(1);
+    expect(list.page[0].endDate).toBe(addDays(today, -1));
+  });
+});
+
 describe("dashboard.platform", () => {
+  it("user count is exact below the bound and flagged saturated above it; read budget stays under 20k", async () => {
+    expect(PLATFORM_READ_BUDGET).toBeLessThanOrEqual(20_000);
+    const t = makeT();
+    const root = await mkUser(t, "root", true);
+    const a = await mkTenant(t, "a");
+    await mkMembership(t, a, root.id, "member");
+    await t.run(async (raw) => {
+      const db = triggers.wrapDB(raw).db;
+      for (let i = 0; i < PLATFORM_MAX_USERS + 5; i++) {
+        await db.insert("users", { clerkId: `bulk_${i}`, email: `b${i}@example.test`, firstName: "b", platformAdmin: false, createdAt: Date.now() });
+      }
+    });
+    const d = await asUser(t, root).query(api.dashboard.platform, {});
+    expect(d.usersSaturated).toBe(true);
+    expect(d.users).toBe(PLATFORM_MAX_USERS);
+    expect(d.tenantsSaturated).toBe(false);
+  }, 60_000);
+
+  it("returns with several tenants seeded past the per-tenant caps", async () => {
+    const t = makeT();
+    const root = await mkUser(t, "root", true);
+    const u = await mkUser(t, "u");
+    for (let k = 0; k < 3; k++) {
+      const tid = await mkTenant(t, `cap${k}`);
+      await mkMembership(t, tid, u.id, "member");
+      const tool = await mkTool(t, tid, u.id);
+      for (let i = 0; i < 40; i++) await mkLoan(t, tid, tool, u.id, u.id, { status: "approved", endDate: "2020-01-02" });
+    }
+    const d = await asUser(t, root).query(api.dashboard.platform, {});
+    expect(d.tenants).toBe(3);
+    // Per-tenant figures saturate at the cap instead of scanning everything.
+    expect(d.perTenant.every((r) => r.overdue <= 25)).toBe(true);
+    expect(d.totals.loans.approved).toBe(120);
+  });
+
+
   it("totals across tenants and lists per-tenant rows (A: 2 overdue, B: 5 overdue)", async () => {
     const t = makeT();
     const root = await mkUser(t, "root", true);

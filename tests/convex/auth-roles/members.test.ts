@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../../convex/_generated/api";
 import { asUser } from "../harness";
 import { triggers } from "../../../convex/lib/counters";
-import { auditFor, expectCode, join, makeT, mkTenant, mkUser, type T } from "./helpers";
+import { auditFor, expectCode, join, makeT, mkTenant, mkUser, remainingWork, seedBulkWork, type T } from "./helpers";
 
 async function world() {
   const t = makeT();
@@ -82,6 +82,7 @@ describe("members: authorization", () => {
 
   it("platform admin works in oversight without a membership", async () => {
     const w = await world();
+    await asUser(w.t, w.root).mutation(api.platform.recordOversight, { tenantId: w.tenant });
     const rows = await asUser(w.t, w.root).query(api.members.list, { tenantId: w.tenant });
     expect(rows.length).toBe(4);
     await asUser(w.t, w.root).mutation(api.members.approve, { tenantId: w.tenant, membershipId: w.mPend });
@@ -147,6 +148,7 @@ describe("members: roles and trusted lender", () => {
 
   it("cannot demote the last admin; can once another exists", async () => {
     const w = await world();
+    await asUser(w.t, w.root).mutation(api.platform.recordOversight, { tenantId: w.tenant });
     await asUser(w.t, w.admin).mutation(api.members.setRole, { tenantId: w.tenant, membershipId: w.mAdmin2, role: "member" });
     await expectCode(
       asUser(w.t, w.admin).mutation(api.members.setRole, { tenantId: w.tenant, membershipId: w.mAdmin, role: "member" }),
@@ -176,6 +178,70 @@ describe("members: roles and trusted lender", () => {
     await asUser(w.t, w.admin).mutation(api.members.setTrustedLender, { tenantId: w.tenant, membershipId: w.mMem, trusted: false });
     expect((await w.t.run((ctx) => ctx.db.get(w.mMem)))?.trustedLender).toBe(false);
     expect(await auditFor(w.t, "member.trusted_lender_changed")).toHaveLength(2);
+  });
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("members: bounded removal (A1.2)", () => {
+  async function bulk() {
+    vi.useFakeTimers();
+    const w = await world();
+    await seedBulkWork(w.t, w.tenant, w.mem.id, w.admin2.id, { tools: 120, requests: 120 });
+    return w;
+  }
+  const settle = (w: Awaited<ReturnType<typeof world>>) => w.t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  it("remove succeeds at once with access revoked; the scheduled continuation finishes the rest", async () => {
+    const w = await bulk();
+    await asUser(w.t, w.admin).mutation(api.members.remove, { tenantId: w.tenant, membershipId: w.mMem });
+    expect((await w.t.run((ctx) => ctx.db.get(w.mMem)))?.status).toBe("removed");
+    await expectCode(asUser(w.t, w.mem).query(api.members.directory, { tenantId: w.tenant }), "NOT_FOUND");
+    const now = await remainingWork(w.t, w.tenant, w.mem.id);
+    expect(now.tools).toBe(70); // 50 withdrawn inline
+    expect(now.pending).toBe(20); // 100 cancelled inline
+    expect((await auditFor(w.t, "member.removed"))[0].metadata).toMatchObject({ toolsWithdrawn: 50, requestsCancelled: 100, continuation: true });
+    await settle(w);
+    expect(await remainingWork(w.t, w.tenant, w.mem.id)).toEqual({ tools: 0, pending: 0 });
+  });
+
+  it("leave behaves the same", async () => {
+    const w = await bulk();
+    await asUser(w.t, w.mem).mutation(api.members.leave, { tenantId: w.tenant });
+    expect((await w.t.run((ctx) => ctx.db.get(w.mMem)))?.status).toBe("removed");
+    expect((await remainingWork(w.t, w.tenant, w.mem.id)).tools).toBe(70);
+    await settle(w);
+    expect(await remainingWork(w.t, w.tenant, w.mem.id)).toEqual({ tools: 0, pending: 0 });
+  });
+
+  it("a member who rejoins before the continuation runs keeps their new listings", async () => {
+    const w = await bulk();
+    await asUser(w.t, w.admin).mutation(api.members.remove, { tenantId: w.tenant, membershipId: w.mMem });
+    await w.t.run((ctx) => ctx.db.patch(w.mMem, { status: "active" }));
+    await settle(w);
+    expect((await remainingWork(w.t, w.tenant, w.mem.id)).tools).toBe(70);
+  });
+});
+
+describe("members: oversight is audited on removal (CC7.2)", () => {
+  it("a platform admin removing a member writes metadata.oversight=true; a tenant admin writes false", async () => {
+    const w = await world();
+    const extra = await mkUser(w.t, "extra");
+    const mExtra = await join(w.t, w.tenant, extra.id, "member");
+    await asUser(w.t, w.root).mutation(api.platform.recordOversight, { tenantId: w.tenant });
+    await asUser(w.t, w.root).mutation(api.members.remove, { tenantId: w.tenant, membershipId: w.mMem });
+    await asUser(w.t, w.admin).mutation(api.members.remove, { tenantId: w.tenant, membershipId: mExtra });
+    const rows = await auditFor(w.t, "member.removed.admin");
+    expect(rows.find((r) => r.targetId === w.mMem)?.metadata).toMatchObject({ oversight: true });
+    expect(rows.find((r) => r.targetId === mExtra)?.metadata).toMatchObject({ oversight: false });
+  });
+
+  it("removed-by-admin members need approval to rejoin (flag recorded by remove)", async () => {
+    const w = await world();
+    await asUser(w.t, w.admin).mutation(api.members.remove, { tenantId: w.tenant, membershipId: w.mMem });
+    expect((await w.t.run((ctx) => ctx.db.get(w.mMem)))?.removedByAdmin).toBe(true);
+    const { token } = await asUser(w.t, w.admin).mutation(api.invites.create, { tenantId: w.tenant, ttlDays: 1, requiresApproval: false });
+    expect((await asUser(w.t, w.mem).mutation(api.invites.redeem, { token })).status).toBe("pending");
   });
 });
 
@@ -227,6 +293,7 @@ describe("members: remove and leave", () => {
 
   it("leave: same effects as removal, last admin gets CONFLICT, oversight has nothing to leave", async () => {
     const w = await world();
+    await asUser(w.t, w.root).mutation(api.platform.recordOversight, { tenantId: w.tenant });
     await asUser(w.t, w.mem).mutation(api.members.leave, { tenantId: w.tenant });
     expect((await w.t.run((ctx) => ctx.db.get(w.mMem)))?.status).toBe("removed");
     const a = await auditFor(w.t, "member.removed");

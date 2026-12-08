@@ -1,4 +1,4 @@
-/** Task 10.3: security headers + CSP from next.config.ts. */
+/** Task 10.3: static security headers from next.config.ts (CSP lives in proxy.ts). */
 import { describe, expect, it, vi } from "vitest";
 
 vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://happy-animal-123.convex.cloud");
@@ -14,14 +14,7 @@ describe("next.config security headers", () => {
     expect(h["Referrer-Policy"]).toBeTruthy();
     expect(h["Strict-Transport-Security"]).toMatch(/max-age=\d+/);
     expect(h["Permissions-Policy"]).toContain("camera=()");
-    const csp = h["Content-Security-Policy"];
-    expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).toContain("object-src 'none'");
-    expect(csp).toContain("https://img.clerk.com");
-    expect(csp).toContain("https://clerk-telemetry.com");
-    expect(csp).toContain("https://*.clerk.accounts.dev");
-    expect(csp).toContain("https://fun-cat-1.clerk.accounts.dev");
-    expect(csp).toContain("https://happy-animal-123.convex.cloud");
-    expect(csp).toContain("wss://happy-animal-123.convex.cloud");
+    // The CSP moved to proxy.ts (per-request nonce); it must not be duplicated statically here.
+    expect(h["Content-Security-Policy"]).toBeUndefined();
   });
 });

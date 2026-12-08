@@ -6,12 +6,15 @@ import { internalMutation, mutation, query } from "./lib/functions";
 import { unauthenticated } from "./lib/errors";
 import { writeAudit } from "./lib/audit";
 import { withdrawMember } from "./lib/helpers";
+import { hasOtherActiveMembers, isLastActiveAdmin } from "./model/membership";
+import { keys } from "./lib/contracts";
 import { vMe } from "./lib/views";
 
 const MAX_EMAIL = 254;
 const MAX_FIRST_NAME = 80;
 const FALLBACK_FIRST_NAME = "Neighbour";
 const MEMBERSHIP_BATCH = 200;
+const OUTBOX_BATCH = 100;
 
 function cleanFirstName(raw: string | undefined | null): string {
   const trimmed = (raw ?? "").trim().slice(0, MAX_FIRST_NAME);
@@ -31,7 +34,13 @@ async function upsertUser(
   clerkId: string,
   emailRaw: string,
   firstNameRaw: string,
-): Promise<Id<"users">> {
+): Promise<Id<"users"> | null> {
+  // Tombstone: a late Clerk event (or ensure) for a deleted account must not recreate the user (P5).
+  const deleted = await ctx.db
+    .query("deletedClerkIds")
+    .withIndex("by_clerkId", (q) => q.eq("clerkId", clerkId))
+    .first();
+  if (deleted) return null;
   const email = cleanEmail(emailRaw);
   const firstName = cleanFirstName(firstNameRaw);
   const existing = await ctx.db
@@ -110,38 +119,56 @@ export const ensure = mutation({
       (typeof identity.givenName === "string" && identity.givenName) ||
       (typeof identity.name === "string" ? identity.name.split(" ")[0] : "") ||
       "";
-    return await upsertUser(ctx, identity.subject, identity.email ?? "", first);
+    const id = await upsertUser(ctx, identity.subject, identity.email ?? "", first);
+    // A deleted account's still-valid token must not bring the user back.
+    if (id === null) throw unauthenticated();
+    return id;
   },
 });
 
 /** Called by the Svix-verified /clerk-webhook for user.created / user.updated. */
 export const upsertFromClerk = internalMutation({
   args: { clerkId: v.string(), email: v.string(), firstName: v.string() },
-  returns: v.id("users"),
+  returns: v.union(v.id("users"), v.null()),
   handler: async (ctx, args) => upsertUser(ctx, args.clerkId, args.email, args.firstName),
 });
 
-/** user.deleted: withdraws every membership (lib/helpers withdrawMember) and anonymises the row. */
+/**
+ * user.deleted: tombstones the Clerk id (so late events cannot recreate the user), anonymises the
+ * users row FIRST (the PII scrub never depends on how much cleanup there is), withdraws every
+ * membership (lib/helpers withdrawMember: bounded, with scheduled continuation), scrubs the user's
+ * personal data from outbox payloads, and audits admin lock-outs the deletion causes.
+ * Lock-out is made visible, not blocked: governance.admin_orphaned / governance.platform_admin_orphaned.
+ */
 export const removeFromClerk = internalMutation({
   args: { clerkId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const tombstone = await ctx.db
+      .query("deletedClerkIds")
+      .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
+      .first();
+    if (!tombstone) await ctx.db.insert("deletedClerkIds", { clerkId: args.clerkId, deletedAt: Date.now() });
+
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
       .unique();
     if (!user) return null;
 
-    // Withdraw in batches until no live membership remains (each pass flips rows to removed).
-    for (;;) {
-      const batch = await ctx.db
-        .query("memberships")
-        .withIndex("by_user", (q) => q.eq("userId", user._id))
-        .take(MEMBERSHIP_BATCH);
-      const live = batch.filter((m) => m.status !== "removed");
-      if (live.length === 0) break;
-      for (const membership of live) {
-        await withdrawMember(ctx, membership, user._id);
+    // Sole platform admin: deletion leaves the platform without one. Audit it, do not block it.
+    if (user.platformAdmin) {
+      const admins = await ctx.db
+        .query("users")
+        .withIndex("by_platformAdmin", (q) => q.eq("platformAdmin", true))
+        .take(2);
+      if (admins.length <= 1) {
+        await writeAudit(ctx, {
+          action: "governance.platform_admin_orphaned",
+          targetType: "user",
+          targetId: user._id,
+          metadata: { scope: "platform", userId: user._id, source: "clerk" },
+        });
       }
     }
 
@@ -152,6 +179,32 @@ export const removeFromClerk = internalMutation({
       platformAdmin: false,
       lastTenantId: undefined,
     });
+
+    // Withdraw live memberships (active, then pending) until none remain; each pass flips rows to removed.
+    for (const status of ["active", "pending"] as const) {
+      for (;;) {
+        const batch = await ctx.db
+          .query("memberships")
+          .withIndex("by_user_status", (q) => q.eq("userId", user._id).eq("status", status))
+          .take(MEMBERSHIP_BATCH);
+        if (batch.length === 0) break;
+        for (const membership of batch) {
+          if ((await isLastActiveAdmin(ctx, membership)) && (await hasOtherActiveMembers(ctx, membership))) {
+            await writeAudit(ctx, {
+              tenantId: membership.tenantId,
+              action: "governance.admin_orphaned",
+              targetType: "tenant",
+              targetId: membership.tenantId,
+              metadata: { userId: user._id, source: "clerk" },
+            });
+          }
+          await withdrawMember(ctx, membership, user._id);
+        }
+      }
+    }
+
+    await scrubOutboxFor(ctx, user._id);
+
     await writeAudit(ctx, {
       action: "user.deleted",
       targetType: "user",
@@ -161,3 +214,56 @@ export const removeFromClerk = internalMutation({
     return null;
   },
 });
+
+/**
+ * Erases the deleted user's personal data from the outbox: rows addressed to them lose the
+ * recipient email/name (pending ones become failed "recipient_deleted" and can never be re-queued);
+ * rows they acted on lose the actor name.
+ */
+async function scrubOutboxFor(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
+  for (;;) {
+    const rows = await ctx.db
+      .query("outbox")
+      .withIndex("by_recipient", (q) => q.eq("recipientId", userId))
+      .take(OUTBOX_BATCH);
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      const payload = row.payload as { recipient?: unknown } | null;
+      const scrubbed = { ...(payload ?? {}), recipient: { email: "", firstName: "" } };
+      const wasPending = row.status === "pending";
+      await ctx.db.patch("outbox", row._id, {
+        // Leaves the by_recipient range, so the loop makes progress.
+        recipientId: undefined,
+        payload: scrubbed,
+        ...(row.status === "delivered" ? {} : { status: "failed" as const, lastError: "recipient_deleted" }),
+      });
+      if (wasPending) {
+        const mirror = await ctx.db
+          .query("automationEvents")
+          .withIndex("by_key", (q) => q.eq("idempotencyKey", keys.delivery(row.eventId)))
+          .unique();
+        if (mirror) {
+          await ctx.db.patch("automationEvents", mirror._id, {
+            status: "failed",
+            detail: "recipient_deleted",
+            updatedAt: Date.now(),
+          });
+        }
+      }
+    }
+  }
+  for (;;) {
+    const rows = await ctx.db
+      .query("outbox")
+      .withIndex("by_actor", (q) => q.eq("actorId", userId))
+      .take(OUTBOX_BATCH);
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      const payload = row.payload as Record<string, unknown> | null;
+      await ctx.db.patch("outbox", row._id, {
+        actorId: undefined,
+        payload: { ...(payload ?? {}), actor: { firstName: "Deleted user" } },
+      });
+    }
+  }
+}

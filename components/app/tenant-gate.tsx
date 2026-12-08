@@ -13,6 +13,7 @@ import { ErrorState, LoadingList } from "./states";
 import { TenantProvider } from "./tenant-context";
 import { NeighbourhoodSwitcher } from "@/components/tenancy/neighbourhood-switcher";
 import { UnreadBadge } from "@/components/chat/unread-badge";
+import { OversightRecorder } from "./oversight-recorder";
 
 export function TenantGate({ slug, children }: { slug: string; children: ReactNode }) {
   const { isAuthenticated, isLoading } = useConvexAuth();
@@ -51,11 +52,15 @@ export function TenantGate({ slug, children }: { slug: string; children: ReactNo
       : []),
   ];
 
+  const shell = (
+    <AppShell tenantName={tenant.name} nav={nav} switcher={<NeighbourhoodSwitcher currentSlug={tenant.slug} />}>
+      {children}
+    </AppShell>
+  );
   return (
     <TenantProvider value={tenant}>
-      <AppShell tenantName={tenant.name} nav={nav} switcher={<NeighbourhoodSwitcher currentSlug={tenant.slug} />}>
-        {children}
-      </AppShell>
+      {/* Platform admin outside the tenant: record oversight (server grant + audit) before ANY tenant query runs. */}
+      {tenant.oversight ? <OversightRecorder tenantId={tenant._id}>{shell}</OversightRecorder> : shell}
     </TenantProvider>
   );
 }

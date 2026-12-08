@@ -194,6 +194,7 @@ describe("neighbourhoods", () => {
     const other = await mkTenant(t, "zzz");
     await expectCode(as.mutation(api.tenants.setActiveTenant, { tenantId: other }), "NOT_FOUND");
     // platform admin without membership: oversight only, nothing to switch into
+    await asUser(t, pa).mutation(api.platform.recordOversight, { tenantId: a });
     await expectCode(asUser(t, pa).mutation(api.tenants.setActiveTenant, { tenantId: a }), "NOT_FOUND");
   });
 
@@ -385,7 +386,7 @@ describe("invites", () => {
     expect(inv.uses).toBe(1);
   });
 
-  it("redeem: expired, revoked, used-up and unknown tokens give generic NOT_FOUND without creating membership", async () => {
+  it("redeem: expired, revoked, used-up and unknown tokens give a generic { status: invalid } without creating membership", async () => {
     const { t, admin, joiner, tid } = await setup();
     const as = asUser(t, admin);
     const expired = await as.mutation(api.invites.create, { tenantId: tid, ttlDays: 1, requiresApproval: false });
@@ -398,16 +399,9 @@ describe("invites", () => {
 
     const j = asUser(t, joiner);
     for (const token of [expired.token, revoked.token, usedUp.token, "nonsense", "", "x".repeat(500)]) {
-      let err: unknown;
-      try {
-        await j.mutation(api.invites.redeem, { token });
-      } catch (e) {
-        err = e;
-      }
-      const data = readAppError(err);
-      expect(data?.code).toBe("NOT_FOUND");
-      expect(data?.message).toBe("Invite not valid");
-      expect(JSON.stringify(data)).not.toContain("oak");
+      const res = await j.mutation(api.invites.redeem, { token });
+      expect(res).toEqual({ status: "invalid", tenantSlug: "" });
+      expect(JSON.stringify(res)).not.toContain("oak");
     }
     const ms = await t.run((ctx) =>
       ctx.db
@@ -467,6 +461,71 @@ describe("invites", () => {
       expect((await m.mutation(api.invites.redeem, { token })).status).toBe("already_member");
     }
     await expectCode(m.mutation(api.invites.redeem, { token }), "RATE_LIMITED");
+  });
+
+  it("redeem: invalid guesses consume the limiter: 11th call (even valid) is RATE_LIMITED", async () => {
+    const { t, admin, joiner, tid } = await setup();
+    const { token } = await asUser(t, admin).mutation(api.invites.create, { tenantId: tid, ttlDays: 2, requiresApproval: false });
+    const j = asUser(t, joiner);
+    for (let i = 0; i < 10; i++) {
+      const res = await j.mutation(api.invites.redeem, { token: `bogus-${i}-${Math.random()}` });
+      expect(res).toEqual({ status: "invalid", tenantSlug: "" });
+    }
+    await expectCode(j.mutation(api.invites.redeem, { token }), "RATE_LIMITED");
+  });
+
+  async function seedMember(t: Awaited<ReturnType<typeof setup>>["t"], tid: Awaited<ReturnType<typeof setup>>["tid"], userId: Awaited<ReturnType<typeof mkUser>>["id"]) {
+    return await t.run(async (ctx) => {
+      const db = triggers.wrapDB(ctx).db;
+      return await db.insert("memberships", { tenantId: tid, userId, role: "member", trustedLender: false, status: "active", joinedAt: 1 });
+    });
+  }
+  const membershipOf = (t: Awaited<ReturnType<typeof setup>>["t"], tid: Awaited<ReturnType<typeof setup>>["tid"], userId: Awaited<ReturnType<typeof mkUser>>["id"]) =>
+    t.run((ctx) =>
+      ctx.db
+        .query("memberships")
+        .withIndex("by_tenant_user", (q) => q.eq("tenantId", tid).eq("userId", userId))
+        .unique(),
+    );
+
+  it("redeem: admin-removed member rejoining a no-approval invite goes to pending, approve clears the flag", async () => {
+    const { t, admin, tid } = await setup();
+    const ex = await mkUser(t, "ex-removed");
+    const mid = await seedMember(t, tid, ex.id);
+    const as = asUser(t, admin);
+    await as.mutation(api.members.remove, { tenantId: tid, membershipId: mid });
+    expect((await membershipOf(t, tid, ex.id))?.removedByAdmin).toBe(true);
+    await t.run((ctx) => ctx.db.patch(ex.id, { lastTenantId: undefined }));
+    const { token } = await as.mutation(api.invites.create, { tenantId: tid, ttlDays: 2, requiresApproval: false });
+    expect((await asUser(t, ex).mutation(api.invites.redeem, { token })).status).toBe("pending");
+    expect((await t.run((ctx) => ctx.db.get(ex.id)))?.lastTenantId).toBeUndefined();
+    expect(await membershipOf(t, tid, ex.id)).toMatchObject({ status: "pending", removedByAdmin: true });
+    await as.mutation(api.members.approve, { tenantId: tid, membershipId: mid });
+    const after = await membershipOf(t, tid, ex.id);
+    expect(after?.status).toBe("active");
+    expect(after?.removedByAdmin).toBeUndefined();
+  });
+
+  it("redeem: rejected member rejoining a no-approval invite goes to pending again", async () => {
+    const { t, admin, tid } = await setup();
+    const as = asUser(t, admin);
+    const u = await mkUser(t, "rejected");
+    const inv1 = await as.mutation(api.invites.create, { tenantId: tid, ttlDays: 2, requiresApproval: true });
+    expect((await asUser(t, u).mutation(api.invites.redeem, { token: inv1.token })).status).toBe("pending");
+    const m = await membershipOf(t, tid, u.id);
+    await as.mutation(api.members.reject, { tenantId: tid, membershipId: m!._id });
+    const inv2 = await as.mutation(api.invites.create, { tenantId: tid, ttlDays: 2, requiresApproval: false });
+    expect((await asUser(t, u).mutation(api.invites.redeem, { token: inv2.token })).status).toBe("pending");
+  });
+
+  it("redeem: a member who left voluntarily rejoins as active", async () => {
+    const { t, admin, tid } = await setup();
+    const u = await mkUser(t, "leaver");
+    await seedMember(t, tid, u.id);
+    await asUser(t, u).mutation(api.members.leave, { tenantId: tid });
+    expect((await membershipOf(t, tid, u.id))?.removedByAdmin).toBeUndefined();
+    const { token } = await asUser(t, admin).mutation(api.invites.create, { tenantId: tid, ttlDays: 2, requiresApproval: false });
+    expect((await asUser(t, u).mutation(api.invites.redeem, { token })).status).toBe("active");
   });
 
   it("revoke/list: tenant admin only, cross-tenant invite is NOT_FOUND, list reflects state", async () => {

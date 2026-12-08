@@ -5,10 +5,14 @@
  * no identity → UNAUTHENTICATED.
  *
  * Platform-admin oversight: requireMember/requireTenantAdmin let a platform admin through
- * with `oversight: true` and `membership: null`. Queries cannot write, so the UI calls the
- * mutation `platform.recordOversight({ tenantId })` when a platform admin opens a tenant
- * they are not a member of; mutations performed in oversight are audited by the caller.
+ * with `oversight: true` and `membership: null`, but ONLY while a short-lived oversight grant
+ * exists (created by the mutation `platform.recordOversight({ tenantId })`, which also writes the
+ * "oversight.accessed" audit row; the tenant layout calls it first on every visit). Without a
+ * valid grant the call is FORBIDDEN, so oversight reads cannot happen unaudited. Mutations
+ * performed in oversight are additionally audited by the caller (metadata.oversight).
  */
+/** How long one recordOversight call authorises oversight access to a tenant. */
+export const OVERSIGHT_GRANT_MS = 60 * 60 * 1000;
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { forbidden, notFound, unauthenticated } from "./errors";
@@ -62,6 +66,11 @@ export async function requireMember(ctx: Ctx, tenantId: Id<"tenants">): Promise<
     };
   }
   if (user.platformAdmin) {
+    const grant = await ctx.db
+      .query("oversightGrants")
+      .withIndex("by_user_tenant", (q) => q.eq("userId", user._id).eq("tenantId", tenantId))
+      .unique();
+    if (!grant || grant.expiresAt <= Date.now()) throw forbidden();
     return { user, membership: null, oversight: true, isTenantAdmin: true };
   }
   throw notFound("Neighbourhood");
@@ -156,11 +165,14 @@ export async function loadConversationAs(
     if (!conversation.loanId) throw notFound("Conversation");
     const loan = await ctx.db.get(conversation.loanId);
     if (!loan || loan.tenantId !== tenantId) throw notFound("Conversation");
-    isParticipant = loan.ownerId === uid || loan.borrowerId === uid;
+    // Participation requires an active membership: a platform admin in oversight (or a removed
+    // member who is a platform admin) never gets post access through an old loan.
+    isParticipant = viewer.membership !== null && (loan.ownerId === uid || loan.borrowerId === uid);
   } else if (conversation.kind === "channel") {
     isParticipant = viewer.membership !== null && viewer.membership.status === "active";
   } else {
-    isParticipant = conversation.dmKey !== undefined && conversation.dmKey.split(":").includes(uid);
+    isParticipant =
+      viewer.membership !== null && conversation.dmKey !== undefined && conversation.dmKey.split(":").includes(uid);
     const reported = await ctx.db
       .query("messages")
       .withIndex("by_conversation_reported", (q) => q.eq("conversationId", conversationId).eq("reported", true))

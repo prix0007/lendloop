@@ -10,7 +10,7 @@
 import { v } from "convex/values";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { mutation, query } from "./lib/functions";
-import { listLoansImpl } from "./model/adminLoans";
+import { listLoansImpl, resolveOrphanedLoanImpl } from "./model/adminLoans";
 import { auditLogImpl } from "./model/adminAudit";
 import { removeListingImpl } from "./model/adminTools";
 import { listFailedAutomationImpl, requeueOutboxImpl } from "./model/adminAutomation";
@@ -55,4 +55,11 @@ export const requeueOutbox = mutation({
   args: { tenantId: v.id("tenants"), outboxId: v.id("outbox") },
   returns: v.null(),
   handler: (ctx, args) => requeueOutboxImpl(ctx, args),
+});
+
+/** Reason 1-200 chars. Approved loan whose owner left: admin marks it returned (audited, byAdmin). CONFLICT if the owner is still active. */
+export const resolveOrphanedLoan = mutation({
+  args: { tenantId: v.id("tenants"), loanId: v.id("loans"), reason: v.string() },
+  returns: v.null(),
+  handler: (ctx, args) => resolveOrphanedLoanImpl(ctx, args),
 });

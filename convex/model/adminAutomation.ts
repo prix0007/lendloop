@@ -77,6 +77,11 @@ export async function requeueOutboxImpl(
   // A row from another tenant is indistinguishable from a missing one.
   if (!row || row.tenantId !== args.tenantId) throw notFound("Delivery");
   if (row.status !== "failed") throw conflict("Only failed deliveries can be re-queued");
+  // A scrubbed row (recipient deleted / personal data erased) can no longer be delivered.
+  const recipientEmail = (row.payload as { recipient?: { email?: unknown } } | null)?.recipient?.email;
+  if (typeof recipientEmail !== "string" || recipientEmail === "" || recipientEmail.endsWith("@deleted.invalid")) {
+    throw conflict("The recipient is no longer available");
+  }
 
   const now = Date.now();
   await ctx.db.patch(row._id, { status: "pending", attempts: 0, nextAttemptAt: now, lastError: undefined });
