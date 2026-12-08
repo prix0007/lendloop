@@ -83,11 +83,11 @@
 
 ## 12. Admin, roles and dashboard UI (agent: ui-admin-roles-dashboard)
 
-- [ ] 12.1 Build the neighbourhood dashboard (live figures, drill-down links). Verify: a component test with fixtures, and the live update shown in an e2e run.
-- [ ] 12.2 Build the Members page: role change with confirmation, Trusted Lender toggle, approve or reject pending members, remove, invites management (create, which shows the token once, list, revoke), and lock-out errors shown as toasts. Verify: component tests.
-- [ ] 12.3 Build the admin loans view, remove listing, the automation-failures panel with requeue, and the audit log view. Verify: component tests.
-- [ ] 12.4 Build `/platform`: neighbourhood list and creation, assign a neighbourhood admin, platform-admin grant and revoke with user search, the platform dashboard, and per-neighbourhood oversight links. Verify: component tests; a non-platform-admin sees no data.
-- [ ] 12.5 Build the `LoanActivity` component (relative times) and use it in every loan view. Verify: a unit test of the formatter.
+- [x] 12.1 Build the neighbourhood dashboard (live figures, drill-down links). Verify: a component test with fixtures, and the live update shown in an e2e run.
+- [x] 12.2 Build the Members page: role change with confirmation, Trusted Lender toggle, approve or reject pending members, remove, invites management (create, which shows the token once, list, revoke), and lock-out errors shown as toasts. Verify: component tests.
+- [x] 12.3 Build the admin loans view, remove listing, the automation-failures panel with requeue, and the audit log view. Verify: component tests.
+- [x] 12.4 Build `/platform`: neighbourhood list and creation, assign a neighbourhood admin, platform-admin grant and revoke with user search, the platform dashboard, and per-neighbourhood oversight links. Verify: component tests; a non-platform-admin sees no data.
+- [x] 12.5 Build the `LoanActivity` component (relative times) and use it in every loan view. Verify: a unit test of the formatter.
 
 ## 13. Chat UI (agent: ui-chat)
 

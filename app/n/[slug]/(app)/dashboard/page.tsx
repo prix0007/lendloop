@@ -1,6 +1,15 @@
-import { RoutePlaceholder } from "@/components/app/placeholder";
+"use client";
+import { AdminOnly } from "@/components/admin/admin-only";
+import { TenantDashboard } from "@/components/dashboard/tenant-dashboard";
 
-/** Owner: ui-admin-roles-dashboard (task 12.1). */
+/** Task 12.1: live neighbourhood dashboard (admins only; server re-checks). */
 export default function DashboardPage() {
-  return <RoutePlaceholder route="/n/[slug]/dashboard" owner="ui-admin-roles-dashboard" />;
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+      <AdminOnly>
+        <TenantDashboard />
+      </AdminOnly>
+    </div>
+  );
 }
