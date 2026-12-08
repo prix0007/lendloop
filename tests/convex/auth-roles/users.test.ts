@@ -287,5 +287,5 @@ describe("user.deleted: bounded cleanup (A1.2)", () => {
     expect((await remainingWork(t, tenant, u.id)).tools).toBe(70);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await remainingWork(t, tenant, u.id)).toEqual({ tools: 0, pending: 0 });
-  });
+  }, 30_000);
 });

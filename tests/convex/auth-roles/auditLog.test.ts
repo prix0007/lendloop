@@ -74,4 +74,19 @@ describe("admin.auditLog", () => {
     expect(all.page).toHaveLength(8); // 7 seeded + the oversight.accessed row
     expect(all.page.find((r) => r.action === "sys.0")).toMatchObject({ actorFirstName: null, tenantId: null, metadata: null });
   });
+
+  it("clamps client page size to 100 (tenant and platform-wide)", async () => {
+    const { t, a, adminA, root } = await seed();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 110; i++) {
+        await ctx.db.insert("auditLog", { tenantId: a, action: `bulk.${i}`, targetType: "tool", targetId: "x", at: 1000 + i });
+      }
+    });
+    const tenantPage = await asUser(t, adminA).query(api.admin.auditLog, { tenantId: a, paginationOpts: opts(100000) });
+    expect(tenantPage.page).toHaveLength(100);
+    expect(tenantPage.isDone).toBe(false);
+    const all = await asUser(t, root).query(api.admin.auditLog, { paginationOpts: opts(100000) });
+    expect(all.page).toHaveLength(100);
+    expect(all.isDone).toBe(false);
+  });
 });

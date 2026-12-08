@@ -8,12 +8,18 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { AuditRow } from "../lib/views";
 import { requirePlatformAdmin, requireTenantAdmin } from "../lib/auth";
 
+const MAX_PAGE = 100;
+
 /** tenantId given → that tenant (tenant admin or platform admin). Omitted → platform-wide (platform admin only). */
 export async function auditLogImpl(
   ctx: QueryCtx,
   args: { tenantId?: Id<"tenants">; paginationOpts: PaginationOptions },
 ): Promise<PaginationResult<AuditRow>> {
   const { tenantId } = args;
+  const opts: PaginationOptions = {
+    ...args.paginationOpts,
+    numItems: Math.max(1, Math.min(args.paginationOpts.numItems, MAX_PAGE)),
+  };
   let page: PaginationResult<AuditRowDoc>;
   if (tenantId) {
     await requireTenantAdmin(ctx, tenantId);
@@ -21,10 +27,10 @@ export async function auditLogImpl(
       .query("auditLog")
       .withIndex("by_tenant_at", (q) => q.eq("tenantId", tenantId))
       .order("desc")
-      .paginate(args.paginationOpts);
+      .paginate(opts);
   } else {
     await requirePlatformAdmin(ctx);
-    page = await ctx.db.query("auditLog").withIndex("by_at").order("desc").paginate(args.paginationOpts);
+    page = await ctx.db.query("auditLog").withIndex("by_at").order("desc").paginate(opts);
   }
 
   const names = new Map<Id<"users">, string | null>();
