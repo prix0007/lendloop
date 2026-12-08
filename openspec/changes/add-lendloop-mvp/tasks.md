@@ -14,11 +14,11 @@
 
 ## 2. Auth and role management backend (agent: auth-roles)
 
-- [ ] 2.1 Implement `lib/auth.ts` per design D2: `requireUser`, `requirePlatformAdmin`, `requireMember` (platform-admin oversight is audited), `requireTenantAdmin`, `loadTool`, `loadLoanAs` and `loadConversationAs`. Verify: unit tests cover NOT_FOUND for a foreign tenant and FORBIDDEN for a role that's too low.
-- [ ] 2.2 Implement `users.me` and `users.ensure`, internal `users.upsertFromClerk`, and `/clerk-webhook` with Svix. Verify: tests show the role and memberships are never touched, and a bad signature gets 401.
-- [ ] 2.3 Implement `platform.bootstrap` (internal, `PLATFORM_ADMIN_EMAILS`), `platform.setPlatformAdmin`, `platform.assignTenantAdmin`, `platform.searchUsers` and `platform.listTenants`, all audited. Verify: spec `role-management` scenarios pass as tests, including that the last platform admin can't be removed.
-- [ ] 2.4 Implement `members.list`, `approve`, `reject`, `remove`, `setRole`, `setTrustedLender` and `leave`, with the lock-out guards and the removal side effects (listings withdrawn, pending requests cancelled), all audited. Verify: tests for the last-admin guards, removal effects, and immediate loss of access.
-- [ ] 2.5 Implement `admin.auditLog`, scoped per tenant and also available to platform admins. Verify: a test shows a tenant admin sees only their own tenant's entries.
+- [x] 2.1 Implement `lib/auth.ts` per design D2: `requireUser`, `requirePlatformAdmin`, `requireMember` (platform-admin oversight is audited), `requireTenantAdmin`, `loadTool`, `loadLoanAs` and `loadConversationAs`. Verify: unit tests cover NOT_FOUND for a foreign tenant and FORBIDDEN for a role that's too low.
+- [x] 2.2 Implement `users.me` and `users.ensure`, internal `users.upsertFromClerk`, and `/clerk-webhook` with Svix. Verify: tests show the role and memberships are never touched, and a bad signature gets 401.
+- [x] 2.3 Implement `platform.bootstrap` (internal, `PLATFORM_ADMIN_EMAILS`), `platform.setPlatformAdmin`, `platform.assignTenantAdmin`, `platform.searchUsers` and `platform.listTenants`, all audited. Verify: spec `role-management` scenarios pass as tests, including that the last platform admin can't be removed.
+- [x] 2.4 Implement `members.list`, `approve`, `reject`, `remove`, `setRole`, `setTrustedLender` and `leave`, with the lock-out guards and the removal side effects (listings withdrawn, pending requests cancelled), all audited. Verify: tests for the last-admin guards, removal effects, and immediate loss of access.
+- [x] 2.5 Implement `admin.auditLog`, scoped per tenant and also available to platform admins. Verify: a test shows a tenant admin sees only their own tenant's entries.
 
 ## 3. Tenancy backend (agent: tenancy)
 
