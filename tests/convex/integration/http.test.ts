@@ -77,6 +77,21 @@ describe("GET /n8n/overdue-loans", () => {
     expect(loans).toHaveLength(1);
     expect(loans[0]).toMatchObject({ loanId: s.loanId, daysOverdue: 3, toolName: "Drill" });
     expect(r.json.today).toBe(todayUtc());
+    expect(r.json.nextCursor).toBeNull();
+  });
+
+  it("signs the paging cursor: resumes after it, rejects a tampered or half-given cursor", async () => {
+    const t = makeT();
+    const a = await seedTenant(t, { slug: "a", status: "approved", endDate: addDays(todayUtc(), -5) });
+    const b = await seedTenant(t, { slug: "b", status: "approved", endDate: addDays(todayUtc(), -3) });
+    const cursor = `?afterEndDate=${addDays(todayUtc(), -5)}&afterLoanId=${a.loanId}`;
+    const r = await call(t, "GET", path + cursor, undefined);
+    expect(r.status).toBe(200);
+    expect((r.json.loans as Array<{ loanId: string }>).map((l) => l.loanId)).toEqual([b.loanId]);
+    // cursor not covered by the signature
+    expect((await call(t, "GET", path + cursor, undefined, { signedPath: path })).status).toBe(401);
+    expect((await call(t, "GET", path + "?afterEndDate=" + addDays(todayUtc(), -5), undefined)).status).toBe(400);
+    expect((await call(t, "GET", path + "?afterEndDate=nope&afterLoanId=x", undefined)).status).toBe(400);
   });
 });
 

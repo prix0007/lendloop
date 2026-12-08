@@ -121,64 +121,100 @@ export const recordWorkflowError = internalMutation({
   },
 });
 
+type OverdueCursor = { endDate: string; loanId: string };
+
 /**
  * Overdue approved loans across all tenants (design D8), oldest first, at most
- * LIMITS.overdueBatchMax, leaving out loans with a `sent` reminder for `today`.
+ * LIMITS.overdueBatchMax per page, leaving out loans with a `sent` reminder for `today`.
+ * When a page stops early (batch or scan budget) `nextCursor` names the last loan examined; pass it back
+ * as `after` to continue, so no overdue loan is silently dropped.
  */
 export const listOverdue = internalQuery({
-  args: { today: v.string() },
-  returns: v.array(
-    v.object({
-      loanId: v.string(),
-      toolName: v.string(),
-      neighbourhoodName: v.string(),
-      endDate: v.string(),
-      daysOverdue: v.number(),
-      borrower: v.object({ email: v.string(), firstName: v.string() }),
-    }),
-  ),
-  handler: async (ctx, { today }): Promise<OverdueLoansResponse["loans"]> => {
+  args: {
+    today: v.string(),
+    after: v.optional(v.object({ endDate: v.string(), loanId: v.string() })),
+  },
+  returns: v.object({
+    loans: v.array(
+      v.object({
+        loanId: v.string(),
+        toolName: v.string(),
+        neighbourhoodName: v.string(),
+        endDate: v.string(),
+        daysOverdue: v.number(),
+        borrower: v.object({ email: v.string(), firstName: v.string() }),
+      }),
+    ),
+    nextCursor: v.union(v.null(), v.object({ endDate: v.string(), loanId: v.string() })),
+  }),
+  handler: async (ctx, { today, after }): Promise<{ loans: OverdueLoansResponse["loans"]; nextCursor: OverdueCursor | null }> => {
     if (!isIsoDate(today)) throw invalidInput("today", "Invalid date");
+    if (after && !isIsoDate(after.endDate)) throw invalidInput("after", "Invalid cursor");
     const loans: OverdueLoansResponse["loans"] = [];
     let scanned = 0;
-    const candidates = ctx.db
-      .query("loans")
-      .withIndex("by_status_endDate", (q) => q.eq("status", "approved").lt("endDate", today));
-    for await (const loan of candidates) {
-      if (loans.length >= LIMITS.overdueBatchMax || ++scanned > OVERDUE_SCAN_MAX) break;
-      if (!isOverdue(loan, today)) continue;
-      const reminded = await ctx.db
-        .query("automationEvents")
-        .withIndex("by_key", (q) => q.eq("idempotencyKey", keys.reminder(loan._id, today)))
-        .unique();
-      if (reminded && reminded.status === "sent") continue;
-      const [tool, tenant, borrower] = await Promise.all([
-        ctx.db.get(loan.toolId),
-        ctx.db.get(loan.tenantId),
-        ctx.db.get(loan.borrowerId),
-      ]);
-      if (!tool || !tenant || !borrower) continue;
-      // No reminders for loans nobody can resolve: borrower or owner is no longer an active member.
-      const [borrowerM, ownerM] = await Promise.all([
-        ctx.db
-          .query("memberships")
-          .withIndex("by_tenant_user", (q) => q.eq("tenantId", loan.tenantId).eq("userId", loan.borrowerId))
-          .unique(),
-        ctx.db
-          .query("memberships")
-          .withIndex("by_tenant_user", (q) => q.eq("tenantId", loan.tenantId).eq("userId", loan.ownerId))
-          .unique(),
-      ]);
-      if (borrowerM?.status !== "active" || ownerM?.status !== "active") continue;
-      loans.push({
-        loanId: loan._id,
-        toolName: tool.name,
-        neighbourhoodName: tenant.name,
-        endDate: loan.endDate,
-        daysOverdue: daysOverdue(loan.endDate, today),
-        borrower: { email: borrower.email, firstName: borrower.firstName },
-      });
+    let last: OverdueCursor | null = null;
+    let truncated = false;
+
+    // Rows are ordered (endDate, _creationTime). Resume after the cursor loan within its own endDate, then
+    // continue with later dates. The cursor loan is looked up for its creation time, so it may have changed
+    // status since the previous page.
+    const ranges: Array<(q: any) => any> = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (after) {
+      const cursorId = ctx.db.normalizeId("loans", after.loanId);
+      const cursorLoan = cursorId ? await ctx.db.get(cursorId) : null;
+      if (cursorLoan && cursorLoan.endDate === after.endDate) {
+        const created = cursorLoan._creationTime;
+        ranges.push((q) => q.eq("status", "approved").eq("endDate", after.endDate).gt("_creationTime", created));
+      } else if (after.endDate < today) {
+        ranges.push((q) => q.eq("status", "approved").eq("endDate", after.endDate));
+      }
+      ranges.push((q) => q.eq("status", "approved").gt("endDate", after.endDate).lt("endDate", today));
+    } else {
+      ranges.push((q) => q.eq("status", "approved").lt("endDate", today));
     }
-    return loans;
+
+    scan: for (const range of ranges) {
+      const candidates = ctx.db.query("loans").withIndex("by_status_endDate", range);
+      for await (const loan of candidates) {
+        if (loans.length >= LIMITS.overdueBatchMax || ++scanned > OVERDUE_SCAN_MAX) {
+          truncated = true;
+          break scan;
+        }
+        last = { endDate: loan.endDate, loanId: loan._id };
+        if (!isOverdue(loan, today)) continue;
+        const reminded = await ctx.db
+          .query("automationEvents")
+          .withIndex("by_key", (q) => q.eq("idempotencyKey", keys.reminder(loan._id, today)))
+          .unique();
+        if (reminded && reminded.status === "sent") continue;
+        const [tool, tenant, borrower] = await Promise.all([
+          ctx.db.get(loan.toolId),
+          ctx.db.get(loan.tenantId),
+          ctx.db.get(loan.borrowerId),
+        ]);
+        if (!tool || !tenant || !borrower) continue;
+        // No reminders for loans nobody can resolve: borrower or owner is no longer an active member.
+        const [borrowerM, ownerM] = await Promise.all([
+          ctx.db
+            .query("memberships")
+            .withIndex("by_tenant_user", (q) => q.eq("tenantId", loan.tenantId).eq("userId", loan.borrowerId))
+            .unique(),
+          ctx.db
+            .query("memberships")
+            .withIndex("by_tenant_user", (q) => q.eq("tenantId", loan.tenantId).eq("userId", loan.ownerId))
+            .unique(),
+        ]);
+        if (borrowerM?.status !== "active" || ownerM?.status !== "active") continue;
+        loans.push({
+          loanId: loan._id,
+          toolName: tool.name,
+          neighbourhoodName: tenant.name,
+          endDate: loan.endDate,
+          daysOverdue: daysOverdue(loan.endDate, today),
+          borrower: { email: borrower.email, firstName: borrower.firstName },
+        });
+      }
+    }
+    return { loans, nextCursor: truncated ? last : null };
   },
 });

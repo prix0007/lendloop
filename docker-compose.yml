@@ -63,9 +63,9 @@ services:
       NODE_FUNCTION_ALLOW_BUILTIN: crypto
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       CODE_ENABLE_STDOUT: "true" # mock channel logs via console.log
-      # Retention: keep two weeks / 10k executions (execution data contains notification text).
+      # Retention: keep 7 days (D21) / 10k executions (execution data contains notification text).
       EXECUTIONS_DATA_PRUNE: "true"
-      EXECUTIONS_DATA_MAX_AGE: "336"
+      EXECUTIONS_DATA_MAX_AGE: "168"
       EXECUTIONS_DATA_PRUNE_MAX_COUNT: "10000"
       GENERIC_TIMEZONE: UTC
       TZ: UTC

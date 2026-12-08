@@ -153,7 +153,7 @@ describe("automation.listOverdue", () => {
   it("lists approved unreturned loans that ended before today with days overdue", async () => {
     const t = makeT();
     const s = await seedTenant(t, { status: "approved", endDate: "2030-02-07" });
-    const loans = await t.query(internal.automation.listOverdue, { today });
+    const loans = (await t.query(internal.automation.listOverdue, { today })).loans;
     expect(loans).toHaveLength(1);
     expect(loans[0]).toMatchObject({
       loanId: s.loanId,
@@ -170,14 +170,14 @@ describe("automation.listOverdue", () => {
     await seedTenant(t, { slug: "a", status: "returned", endDate: "2030-02-03" });
     await seedTenant(t, { slug: "b", status: "approved", endDate: today });
     await seedTenant(t, { slug: "c", status: "pending", endDate: "2030-02-01" });
-    expect(await t.query(internal.automation.listOverdue, { today })).toHaveLength(0);
+    expect((await t.query(internal.automation.listOverdue, { today })).loans).toHaveLength(0);
   });
 
   it("stops listing a loan once the owner or the borrower is no longer an active member", async () => {
     for (const who of ["owner", "borrower"] as const) {
       const t = makeT();
       const s = await seedTenant(t, { status: "approved", endDate: "2030-02-07" });
-      expect(await t.query(internal.automation.listOverdue, { today })).toHaveLength(1);
+      expect((await t.query(internal.automation.listOverdue, { today })).loans).toHaveLength(1);
       await t.run(async (ctx) => {
         const m = await ctx.db
           .query("memberships")
@@ -185,7 +185,7 @@ describe("automation.listOverdue", () => {
           .unique();
         await ctx.db.patch(m!._id, { status: "removed" });
       });
-      expect(await t.query(internal.automation.listOverdue, { today }), who).toHaveLength(0);
+      expect((await t.query(internal.automation.listOverdue, { today })).loans, who).toHaveLength(0);
     }
   });
 
@@ -193,10 +193,10 @@ describe("automation.listOverdue", () => {
     const t = makeT();
     const s = await seedTenant(t, { status: "approved", endDate: "2030-02-07" });
     await t.mutation(internal.automation.recordEvent, { body: reminder(s.loanId, "failed", today) });
-    expect(await t.query(internal.automation.listOverdue, { today })).toHaveLength(1);
+    expect((await t.query(internal.automation.listOverdue, { today })).loans).toHaveLength(1);
     await t.mutation(internal.automation.recordEvent, { body: reminder(s.loanId, "sent", today) });
-    expect(await t.query(internal.automation.listOverdue, { today })).toHaveLength(0);
-    const next = await t.query(internal.automation.listOverdue, { today: "2030-02-11" });
+    expect((await t.query(internal.automation.listOverdue, { today })).loans).toHaveLength(0);
+    const next = (await t.query(internal.automation.listOverdue, { today: "2030-02-11" })).loans;
     expect(next).toHaveLength(1);
     expect(next[0].daysOverdue).toBe(4);
   });
@@ -205,7 +205,7 @@ describe("automation.listOverdue", () => {
     const t = makeT();
     await seedTenant(t, { slug: "a", status: "approved", endDate: "2030-02-01" });
     await seedTenant(t, { slug: "b", status: "approved", endDate: "2030-02-02" });
-    const loans = await t.query(internal.automation.listOverdue, { today });
+    const loans = (await t.query(internal.automation.listOverdue, { today })).loans;
     expect(loans.map((l) => l.neighbourhoodName)).toHaveLength(2);
     expect(loans[0].endDate <= loans[1].endDate).toBe(true);
     await t.run(async (ctx) => {
@@ -217,6 +217,6 @@ describe("automation.listOverdue", () => {
         await ctx.db.insert("loans", rest);
       }
     });
-    expect(await t.query(internal.automation.listOverdue, { today })).toHaveLength(200);
+    expect((await t.query(internal.automation.listOverdue, { today })).loans).toHaveLength(200);
   });
 });

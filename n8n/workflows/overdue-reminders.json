@@ -38,7 +38,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "// BEGIN lendloop-sign\nconst crypto = require('crypto');\nconst SIGNATURE_WINDOW_SECONDS = 300;\n\nfunction lendloopCanonical(timestamp, method, path, body) {\n  return String(timestamp) + '.' + String(method).toUpperCase() + '.' + path + '.' + body;\n}\n\nfunction lendloopSign(secret, timestamp, method, path, body) {\n  const mac = crypto.createHmac('sha256', secret).update(lendloopCanonical(timestamp, method, path, body), 'utf8').digest('hex');\n  return 'sha256=' + mac;\n}\n\n// Constant-time comparison; never short-circuits on content.\nfunction lendloopSafeEqual(a, b) {\n  const x = Buffer.from(a, 'utf8');\n  const y = Buffer.from(b, 'utf8');\n  if (x.length !== y.length) return false;\n  return crypto.timingSafeEqual(x, y);\n}\n\n// req: { timestampHeader, signatureHeader, method, path, body, nowSeconds? }\n// Returns { ok: true } or { ok: false, reason: 'missing' | 'malformed' | 'stale' | 'mismatch' }.\nfunction lendloopVerify(secret, req) {\n  const ts = req.timestampHeader;\n  const sig = req.signatureHeader;\n  if (typeof ts !== 'string' || typeof sig !== 'string' || ts === '' || sig === '') return { ok: false, reason: 'missing' };\n  if (!/^[0-9]{1,15}$/.test(ts)) return { ok: false, reason: 'malformed' };\n  if (!/^sha256=[0-9a-f]{64}$/.test(sig)) return { ok: false, reason: 'malformed' };\n  const now = typeof req.nowSeconds === 'number' ? req.nowSeconds : Date.now() / 1000;\n  if (Math.abs(now - Number(ts)) > SIGNATURE_WINDOW_SECONDS) return { ok: false, reason: 'stale' };\n  const expected = lendloopSign(secret, ts, req.method, req.path, req.body);\n  return lendloopSafeEqual(sig, expected) ? { ok: true } : { ok: false, reason: 'mismatch' };\n}\n// END lendloop-sign\n\nfunction lendloopSignedRequest(secret, method, path, bodyString) {\n  const timestamp = Math.floor(Date.now() / 1000);\n  return { timestamp: String(timestamp), signature: lendloopSign(secret, timestamp, method, path, bodyString) };\n}\n\nconst secret = $env.CONVEX_INBOUND_SECRET;\nconst site = $env.CONVEX_SITE_URL;\nif (!secret || !site) throw new Error('CONVEX_INBOUND_SECRET and CONVEX_SITE_URL must be set');\nconst path = '/n8n/overdue-loans';\nconst s = lendloopSignedRequest(secret, 'GET', path, '');\nreturn [{ json: { url: site.replace(/\\/+$/, '') + path, timestamp: s.timestamp, signature: s.signature } }];"
+        "jsCode": "// BEGIN lendloop-sign\nconst crypto = require('crypto');\nconst SIGNATURE_WINDOW_SECONDS = 300;\n\nfunction lendloopCanonical(timestamp, method, path, body) {\n  return String(timestamp) + '.' + String(method).toUpperCase() + '.' + path + '.' + body;\n}\n\nfunction lendloopSign(secret, timestamp, method, path, body) {\n  const mac = crypto.createHmac('sha256', secret).update(lendloopCanonical(timestamp, method, path, body), 'utf8').digest('hex');\n  return 'sha256=' + mac;\n}\n\n// Constant-time comparison; never short-circuits on content.\nfunction lendloopSafeEqual(a, b) {\n  const x = Buffer.from(a, 'utf8');\n  const y = Buffer.from(b, 'utf8');\n  if (x.length !== y.length) return false;\n  return crypto.timingSafeEqual(x, y);\n}\n\n// req: { timestampHeader, signatureHeader, method, path, body, nowSeconds? }\n// Returns { ok: true } or { ok: false, reason: 'missing' | 'malformed' | 'stale' | 'mismatch' }.\nfunction lendloopVerify(secret, req) {\n  const ts = req.timestampHeader;\n  const sig = req.signatureHeader;\n  if (typeof ts !== 'string' || typeof sig !== 'string' || ts === '' || sig === '') return { ok: false, reason: 'missing' };\n  if (!/^[0-9]{1,15}$/.test(ts)) return { ok: false, reason: 'malformed' };\n  if (!/^sha256=[0-9a-f]{64}$/.test(sig)) return { ok: false, reason: 'malformed' };\n  const now = typeof req.nowSeconds === 'number' ? req.nowSeconds : Date.now() / 1000;\n  if (Math.abs(now - Number(ts)) > SIGNATURE_WINDOW_SECONDS) return { ok: false, reason: 'stale' };\n  const expected = lendloopSign(secret, ts, req.method, req.path, req.body);\n  return lendloopSafeEqual(sig, expected) ? { ok: true } : { ok: false, reason: 'mismatch' };\n}\n// END lendloop-sign\n\nfunction lendloopSignedRequest(secret, method, path, bodyString) {\n  const timestamp = Math.floor(Date.now() / 1000);\n  return { timestamp: String(timestamp), signature: lendloopSign(secret, timestamp, method, path, bodyString) };\n}\n\nconst MAX_PAGES = 50; // hard cap: 50 x 200 loans\nconst secret = $env.CONVEX_INBOUND_SECRET;\nconst site = $env.CONVEX_SITE_URL;\nif (!secret || !site) throw new Error('CONVEX_INBOUND_SECRET and CONVEX_SITE_URL must be set');\n// Paging: the first run has no cursor; later runs receive the previous page's response (D8).\nif ($runIndex >= MAX_PAGES) throw new Error('overdue-loans pagination exceeded ' + MAX_PAGES + ' pages');\nconst cursor = $input.first().json.nextCursor;\nconst query = cursor ? '?afterEndDate=' + encodeURIComponent(cursor.endDate) + '&afterLoanId=' + encodeURIComponent(cursor.loanId) : '';\nconst path = '/n8n/overdue-loans' + query;\nconst s = lendloopSignedRequest(secret, 'GET', path, '');\nreturn [{ json: { url: site.replace(/\\/+$/, '') + path, timestamp: s.timestamp, signature: s.signature } }];"
       },
       "id": "lendloop-sign-get-overdue-loans-3",
       "name": "Sign GET overdue-loans",
@@ -86,6 +86,40 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.nextCursor !== null && $json.nextCursor !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "lendloop-more-pages--12",
+      "name": "More pages?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        520
+      ]
     },
     {
       "parameters": {
@@ -307,8 +341,25 @@
             "node": "Split loans",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "More pages?",
+            "type": "main",
+            "index": 0
           }
         ]
+      ]
+    },
+    "More pages?": {
+      "main": [
+        [
+          {
+            "node": "Sign GET overdue-loans",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     },
     "Split loans": {
@@ -397,7 +448,7 @@
     "timezone": "UTC",
     "errorWorkflow": "lendloop-error-handler",
     "saveDataErrorExecution": "all",
-    "saveDataSuccessExecution": "all",
+    "saveDataSuccessExecution": "none",
     "saveManualExecutions": true
   },
   "pinData": {},

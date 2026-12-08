@@ -7,7 +7,7 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { extractSnippet } from "./build-workflows.mjs";
+import { extractSnippet, SUCCESS_RETENTION } from "./build-workflows.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const snippet = extractSnippet(readFileSync(root + "lib/sign.js", "utf8"));
@@ -39,6 +39,18 @@ for (const file of files) {
   if (REQUIRE_SNIPPET.includes(file) && copies === 0) errors.push(`n8n/workflows/${file}: no Code node embeds the signing snippet`);
   if (wf.pinData && Object.keys(wf.pinData).length > 0) errors.push(`n8n/workflows/${file}: pinData must be empty (may contain real data)`);
   if (wf.active !== false) errors.push(`n8n/workflows/${file}: exported workflows must be committed inactive`);
+}
+// D21: execution data retention is pruned and capped at 7 days.
+const compose = readFileSync(root + "../docker-compose.yml", "utf8");
+const envValue = (key) => compose.match(new RegExp(`^\\s*${key}:\\s*"?([^"\\s#]+)"?`, "m"))?.[1];
+if (envValue("EXECUTIONS_DATA_PRUNE") !== "true") errors.push('docker-compose.yml: EXECUTIONS_DATA_PRUNE must be "true"');
+const maxAge = Number(envValue("EXECUTIONS_DATA_MAX_AGE"));
+if (!Number.isFinite(maxAge) || maxAge <= 0 || maxAge > 168) errors.push("docker-compose.yml: EXECUTIONS_DATA_MAX_AGE must be set and at most 168 (7 days)");
+for (const file of files) {
+  const wf = JSON.parse(readFileSync(root + "workflows/" + file, "utf8"));
+  const want = SUCCESS_RETENTION[wf.id] ?? "all";
+  if (wf.settings?.saveDataSuccessExecution !== want) errors.push(`n8n/workflows/${file}: saveDataSuccessExecution must be "${want}"`);
+  if (wf.settings?.saveDataErrorExecution !== "all") errors.push(`n8n/workflows/${file}: saveDataErrorExecution must be "all"`);
 }
 for (const f of REQUIRE_SNIPPET) if (!files.includes(f)) errors.push(`missing n8n/workflows/${f}`);
 
