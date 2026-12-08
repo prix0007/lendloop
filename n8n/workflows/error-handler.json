@@ -1,0 +1,107 @@
+{
+  "id": "lendloop-error-handler",
+  "name": "LendLoop: error handler",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "lendloop-error-trigger-1",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// BEGIN lendloop-sign\nconst crypto = require('crypto');\nconst SIGNATURE_WINDOW_SECONDS = 300;\n\nfunction lendloopCanonical(timestamp, method, path, body) {\n  return String(timestamp) + '.' + String(method).toUpperCase() + '.' + path + '.' + body;\n}\n\nfunction lendloopSign(secret, timestamp, method, path, body) {\n  const mac = crypto.createHmac('sha256', secret).update(lendloopCanonical(timestamp, method, path, body), 'utf8').digest('hex');\n  return 'sha256=' + mac;\n}\n\n// Constant-time comparison; never short-circuits on content.\nfunction lendloopSafeEqual(a, b) {\n  const x = Buffer.from(a, 'utf8');\n  const y = Buffer.from(b, 'utf8');\n  if (x.length !== y.length) return false;\n  return crypto.timingSafeEqual(x, y);\n}\n\n// req: { timestampHeader, signatureHeader, method, path, body, nowSeconds? }\n// Returns { ok: true } or { ok: false, reason: 'missing' | 'malformed' | 'stale' | 'mismatch' }.\nfunction lendloopVerify(secret, req) {\n  const ts = req.timestampHeader;\n  const sig = req.signatureHeader;\n  if (typeof ts !== 'string' || typeof sig !== 'string' || ts === '' || sig === '') return { ok: false, reason: 'missing' };\n  if (!/^[0-9]{1,15}$/.test(ts)) return { ok: false, reason: 'malformed' };\n  if (!/^sha256=[0-9a-f]{64}$/.test(sig)) return { ok: false, reason: 'malformed' };\n  const now = typeof req.nowSeconds === 'number' ? req.nowSeconds : Date.now() / 1000;\n  if (Math.abs(now - Number(ts)) > SIGNATURE_WINDOW_SECONDS) return { ok: false, reason: 'stale' };\n  const expected = lendloopSign(secret, ts, req.method, req.path, req.body);\n  return lendloopSafeEqual(sig, expected) ? { ok: true } : { ok: false, reason: 'mismatch' };\n}\n// END lendloop-sign\n\nfunction lendloopRedact(input, max) {\n  let s = String(input === undefined || input === null ? '' : input);\n  s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, '[email]');\n  s = s.replace(/Bearer\\s+\\S+/gi, 'Bearer [redacted]');\n  s = s.replace(/sha256=[0-9a-f]{16,}/gi, '[redacted]');\n  s = s.replace(/[A-Za-z0-9_\\-+/=]{24,}/g, '[redacted]');\n  return s.replace(/\\s+/g, ' ').trim().slice(0, max);\n}\n\nfunction lendloopSignedRequest(secret, method, path, bodyString) {\n  const timestamp = Math.floor(Date.now() / 1000);\n  return { timestamp: String(timestamp), signature: lendloopSign(secret, timestamp, method, path, bodyString) };\n}\n\nconst secret = $env.CONVEX_INBOUND_SECRET;\nconst site = $env.CONVEX_SITE_URL;\nif (!secret || !site) throw new Error('CONVEX_INBOUND_SECRET and CONVEX_SITE_URL must be set');\nconst d = $input.first().json || {};\nconst ex = d.execution || {};\nconst wf = d.workflow || {};\n// Only these four facts leave n8n. The message is redacted (emails, tokens, long secrets) and capped at 500.\nconst executionId = String(ex.id === undefined ? 'unknown-' + Date.now() : ex.id);\nconst body = {\n  idempotencyKey: 'n8n-error:' + executionId,\n  workflowName: lendloopRedact(wf.name || 'unknown', 200) || 'unknown',\n  executionId,\n  lastNodeExecuted: lendloopRedact(ex.lastNodeExecuted || 'unknown', 200) || 'unknown',\n  message: lendloopRedact((ex.error && ex.error.message) || 'unknown error', 500) || 'unknown error',\n};\nconst rawBody = JSON.stringify(body);\nconst path = '/n8n/workflow-error';\nconst s = lendloopSignedRequest(secret, 'POST', path, rawBody);\nreturn [{ json: { url: site.replace(/\\/+$/, '') + path, rawBody, idempotencyKey: body.idempotencyKey, timestamp: s.timestamp, signature: s.signature } }];"
+      },
+      "id": "lendloop-redact-and-sign-2",
+      "name": "Redact and sign",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{ $json.idempotencyKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.rawBody }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "lendloop-report-workflow-error-3",
+      "name": "Report workflow error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Redact and sign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redact and sign": {
+      "main": [
+        [
+          {
+            "node": "Report workflow error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "tags": []
+}

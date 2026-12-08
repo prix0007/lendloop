@@ -1,0 +1,55 @@
+{
+  "note": "Computed with node:crypto createHmac directly, independent of sign.js. Canonical string: `${ts}.${METHOD}.${path}.${body}`. Fake secrets.",
+  "vectors": [
+    {
+      "name": "post event",
+      "secret": "fixture-secret-inbound-not-real",
+      "timestamp": 1767225600,
+      "method": "POST",
+      "path": "/webhook/lendloop-loan-event",
+      "body": "{\"eventId\":\"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\"type\":\"loan.approved\",\"occurredAt\":\"2026-03-01T09:00:00.000Z\",\"loan\":{\"id\":\"j57abc\",\"startDate\":\"2026-03-02\",\"endDate\":\"2026-03-05\"},\"tool\":{\"name\":\"Cordless drill\"},\"neighbourhood\":{\"name\":\"Elm Street\"},\"recipient\":{\"email\":\"sam@example.test\",\"firstName\":\"Sam\"},\"actor\":{\"firstName\":\"Alex\"}}",
+      "canonical": "1767225600.POST./webhook/lendloop-loan-event.{\"eventId\":\"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\"type\":\"loan.approved\",\"occurredAt\":\"2026-03-01T09:00:00.000Z\",\"loan\":{\"id\":\"j57abc\",\"startDate\":\"2026-03-02\",\"endDate\":\"2026-03-05\"},\"tool\":{\"name\":\"Cordless drill\"},\"neighbourhood\":{\"name\":\"Elm Street\"},\"recipient\":{\"email\":\"sam@example.test\",\"firstName\":\"Sam\"},\"actor\":{\"firstName\":\"Alex\"}}",
+      "signature": "sha256=2c77c9195b135b4539a29b4bdfe4e6eb1aa35c75d9d9606dc2eb3dcb9d76c11c"
+    },
+    {
+      "name": "get overdue empty body",
+      "secret": "fixture-secret-convex-not-real",
+      "timestamp": 1767225600,
+      "method": "GET",
+      "path": "/n8n/overdue-loans",
+      "body": "",
+      "canonical": "1767225600.GET./n8n/overdue-loans.",
+      "signature": "sha256=d4d7d2df9c29488c742d45bf7dd3d4026243f9262d8b48f2d8e3108e31b283bd"
+    },
+    {
+      "name": "post write-back",
+      "secret": "fixture-secret-convex-not-real",
+      "timestamp": 1767225661,
+      "method": "POST",
+      "path": "/n8n/automation-event",
+      "body": "{\"idempotencyKey\":\"reminder:j57abc:2026-03-06\",\"loanId\":\"j57abc\",\"kind\":\"reminder\",\"status\":\"sent\",\"channel\":\"mock\"}",
+      "canonical": "1767225661.POST./n8n/automation-event.{\"idempotencyKey\":\"reminder:j57abc:2026-03-06\",\"loanId\":\"j57abc\",\"kind\":\"reminder\",\"status\":\"sent\",\"channel\":\"mock\"}",
+      "signature": "sha256=496f95c4b0c1aa71ebfc85457429ebde85b5932fece02f0e7876671be14fa502"
+    },
+    {
+      "name": "unicode body",
+      "secret": "fixture-secret-inbound-not-real",
+      "timestamp": 1767225600,
+      "method": "POST",
+      "path": "/webhook/lendloop-loan-event",
+      "body": "{\"tool\":{\"name\":\"Bohrmaschine ü ☃ 🔧\"}}",
+      "canonical": "1767225600.POST./webhook/lendloop-loan-event.{\"tool\":{\"name\":\"Bohrmaschine ü ☃ 🔧\"}}",
+      "signature": "sha256=d2ea09a62987745c6aa44fe9ba6f2b739f2ffc2d50c253e9733cac1edc1de652"
+    },
+    {
+      "name": "lowercase method input",
+      "secret": "fixture-secret-convex-not-real",
+      "timestamp": 1767225600,
+      "method": "post",
+      "path": "/n8n/workflow-error",
+      "body": "{}",
+      "canonical": "1767225600.POST./n8n/workflow-error.{}",
+      "signature": "sha256=cc5ebd585914de4ecbc5a52b8e306a2f9117373129763aae1835ac7b75148fde"
+    }
+  ]
+}
