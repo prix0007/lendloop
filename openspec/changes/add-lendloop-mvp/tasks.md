@@ -97,8 +97,8 @@
 
 ## 14. Test harness and e2e (agent: e2e-harness)
 
-- [ ] 14.1 Build the RBAC matrix plus a **tenant-isolation matrix** generated from `api`, which calls every tenant-scoped function with identifiers from a foreign tenant. Verify: it runs green on the merged backend in Group 16.
-- [ ] 14.2 Write the idempotent dev-only seed script: 2 neighbourhoods, a platform admin, tenant admins, members, tools, loans in every status (including overdue), and chat data. Verify: running it twice changes nothing.
+- [x] 14.1 Build the RBAC matrix plus a **tenant-isolation matrix** generated from `api`, which calls every tenant-scoped function with identifiers from a foreign tenant. Verify: it runs green on the merged backend in Group 16.
+- [x] 14.2 Write the idempotent dev-only seed script: 2 neighbourhoods, a platform admin, tenant admins, members, tools, loans in every status (including overdue), and chat data. Verify: running it twice changes nothing.
 - [ ] 14.3 Write the Playwright suites: the lending flow, the join flow by invite, role changes taking effect live, and **two-browser live chat** (message within 2 seconds, unread badge). Verify: they pass locally.
 - [ ] 14.4 Write `scripts/verify-integration.sh` (signed and unsigned calls to every route, a double reminder run). Verify: it exits 0.
 
