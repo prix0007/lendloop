@@ -1,0 +1,727 @@
+{
+  "id": "lendloop-request-notification",
+  "name": "LendLoop: request notification",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-loan-event",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "lendloop-loan-event-webhook-1",
+      "name": "Loan event webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "lendloop-loan-event"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// BEGIN lendloop-sign\nconst crypto = require('crypto');\nconst SIGNATURE_WINDOW_SECONDS = 300;\n\nfunction lendloopCanonical(timestamp, method, path, body) {\n  return String(timestamp) + '.' + String(method).toUpperCase() + '.' + path + '.' + body;\n}\n\nfunction lendloopSign(secret, timestamp, method, path, body) {\n  const mac = crypto.createHmac('sha256', secret).update(lendloopCanonical(timestamp, method, path, body), 'utf8').digest('hex');\n  return 'sha256=' + mac;\n}\n\n// Constant-time comparison; never short-circuits on content.\nfunction lendloopSafeEqual(a, b) {\n  const x = Buffer.from(a, 'utf8');\n  const y = Buffer.from(b, 'utf8');\n  if (x.length !== y.length) return false;\n  return crypto.timingSafeEqual(x, y);\n}\n\n// req: { timestampHeader, signatureHeader, method, path, body, nowSeconds? }\n// Returns { ok: true } or { ok: false, reason: 'missing' | 'malformed' | 'stale' | 'mismatch' }.\nfunction lendloopVerify(secret, req) {\n  const ts = req.timestampHeader;\n  const sig = req.signatureHeader;\n  if (typeof ts !== 'string' || typeof sig !== 'string' || ts === '' || sig === '') return { ok: false, reason: 'missing' };\n  if (!/^[0-9]{1,15}$/.test(ts)) return { ok: false, reason: 'malformed' };\n  if (!/^sha256=[0-9a-f]{64}$/.test(sig)) return { ok: false, reason: 'malformed' };\n  const now = typeof req.nowSeconds === 'number' ? req.nowSeconds : Date.now() / 1000;\n  if (Math.abs(now - Number(ts)) > SIGNATURE_WINDOW_SECONDS) return { ok: false, reason: 'stale' };\n  const expected = lendloopSign(secret, ts, req.method, req.path, req.body);\n  return lendloopSafeEqual(sig, expected) ? { ok: true } : { ok: false, reason: 'mismatch' };\n}\n// END lendloop-sign\n\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\nlet raw = '';\ntry {\n  raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\n} catch (e) {\n  const b = item.binary && item.binary.data;\n  raw = b && typeof b.data === 'string' ? Buffer.from(b.data, 'base64').toString('utf8') : '';\n}\nconst secret = $env.N8N_INBOUND_SECRET;\nconst check = secret\n  ? lendloopVerify(secret, {\n      timestampHeader: headers['x-lendloop-timestamp'],\n      signatureHeader: headers['x-lendloop-signature'],\n      method: 'POST',\n      path: '/webhook/lendloop-loan-event',\n      body: raw,\n    })\n  : { ok: false, reason: 'missing' };\n// Never echo the reason to the caller; it only tells an attacker what to fix.\nif (!check.ok) return [{ json: { ok: false, status: 401 } }];\n\nconst TYPES = ['loan.requested', 'loan.approved', 'loan.declined', 'loan.cancelled', 'loan.returned'];\nconst isStr = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;\nlet p;\ntry { p = JSON.parse(raw); } catch (e) { return [{ json: { ok: false, status: 400 } }]; }\nconst valid = p && isStr(p.eventId, 100) && TYPES.includes(p.type) && isStr(p.occurredAt, 40)\n  && p.loan && isStr(p.loan.id, 100) && isStr(p.loan.startDate, 10) && isStr(p.loan.endDate, 10)\n  && p.tool && isStr(p.tool.name, 200) && p.neighbourhood && isStr(p.neighbourhood.name, 200)\n  && p.recipient && isStr(p.recipient.email, 320) && isStr(p.recipient.firstName, 200)\n  && p.actor && isStr(p.actor.firstName, 200);\nif (!valid) return [{ json: { ok: false, status: 400 } }];\n// Allow-list copy: any extra field in the body is dropped (data minimisation).\nconst event = {\n  eventId: p.eventId, type: p.type, occurredAt: p.occurredAt,\n  loan: { id: p.loan.id, startDate: p.loan.startDate, endDate: p.loan.endDate },\n  tool: { name: p.tool.name }, neighbourhood: { name: p.neighbourhood.name },\n  recipient: { email: p.recipient.email, firstName: p.recipient.firstName },\n  actor: { firstName: p.actor.firstName },\n};\nreturn [{ json: { ok: true, status: 202, event } }];"
+      },
+      "id": "lendloop-verify-signature-2",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.ok ? { accepted: true } : { error: $json.status === 401 ? 'unauthorized' : 'invalid' }) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "lendloop-respond-3",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "lendloop-signature-ok--4",
+      "name": "Signature ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r0",
+                    "leftValue": "={{ $json.event.type }}",
+                    "rightValue": "loan.requested",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "loan.requested"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.event.type }}",
+                    "rightValue": "loan.approved",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "loan.approved"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.event.type }}",
+                    "rightValue": "loan.declined",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "loan.declined"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json.event.type }}",
+                    "rightValue": "loan.cancelled",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "loan.cancelled"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "r4",
+                    "leftValue": "={{ $json.event.type }}",
+                    "rightValue": "loan.returned",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "loan.returned"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "lendloop-by-event-type-5",
+      "name": "By event type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "subject",
+              "value": "=New request for your {{ $json.event.tool.name }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "text",
+              "value": "=Hi {{ $json.event.recipient.firstName }}, {{ $json.event.actor.firstName }} would like to borrow your {{ $json.event.tool.name }} in {{ $json.event.neighbourhood.name }} from {{ $json.event.loan.startDate }} to {{ $json.event.loan.endDate }}. Open LendLoop to approve or decline.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lendloop-compose-loan-requested-6",
+      "name": "Compose loan.requested",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "subject",
+              "value": "=Your request for {{ $json.event.tool.name }} was approved",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "text",
+              "value": "=Hi {{ $json.event.recipient.firstName }}, {{ $json.event.actor.firstName }} approved your request to borrow the {{ $json.event.tool.name }} in {{ $json.event.neighbourhood.name }} from {{ $json.event.loan.startDate }} to {{ $json.event.loan.endDate }}.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lendloop-compose-loan-approved-7",
+      "name": "Compose loan.approved",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "subject",
+              "value": "=Your request for {{ $json.event.tool.name }} was declined",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "text",
+              "value": "=Hi {{ $json.event.recipient.firstName }}, {{ $json.event.actor.firstName }} declined your request to borrow the {{ $json.event.tool.name }} in {{ $json.event.neighbourhood.name }} (planned {{ $json.event.loan.startDate }} to {{ $json.event.loan.endDate }}).",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lendloop-compose-loan-declined-8",
+      "name": "Compose loan.declined",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "subject",
+              "value": "=Request for {{ $json.event.tool.name }} was cancelled",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "text",
+              "value": "=Hi {{ $json.event.recipient.firstName }}, {{ $json.event.actor.firstName }} cancelled the request to borrow your {{ $json.event.tool.name }} in {{ $json.event.neighbourhood.name }} ({{ $json.event.loan.startDate }} to {{ $json.event.loan.endDate }}).",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lendloop-compose-loan-cancelled-9",
+      "name": "Compose loan.cancelled",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "subject",
+              "value": "={{ $json.event.tool.name }} was returned",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "text",
+              "value": "=Hi {{ $json.event.recipient.firstName }}, the {{ $json.event.tool.name }} you borrowed in {{ $json.event.neighbourhood.name }} ({{ $json.event.loan.startDate }} to {{ $json.event.loan.endDate }}) was marked as returned by {{ $json.event.actor.firstName }}.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lendloop-compose-loan-returned-10",
+      "name": "Compose loan.returned",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $env.SMTP_ENABLED }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "lendloop-email-configured--11",
+      "name": "Email configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SMTP_FROM }}",
+        "toEmail": "={{ $json.event.recipient.email }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "lendloop-send-email-12",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        120
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "lendloop-smtp",
+          "name": "LendLoop SMTP"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const TO = $json.event.recipient.firstName + ' <' + $json.event.recipient.email + '>';\n// Mock channel: a logged message (default). Active when SMTP_ENABLED is not 'true'.\nconsole.log('[lendloop] notification ' + JSON.stringify({ channel: 'mock', to: TO, subject: $json.subject, text: $json.text }));\nreturn { json: { ...$json, channel: 'mock', logged: true } };"
+      },
+      "id": "lendloop-mock-channel-log--13",
+      "name": "Mock channel (log)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// BEGIN lendloop-sign\nconst crypto = require('crypto');\nconst SIGNATURE_WINDOW_SECONDS = 300;\n\nfunction lendloopCanonical(timestamp, method, path, body) {\n  return String(timestamp) + '.' + String(method).toUpperCase() + '.' + path + '.' + body;\n}\n\nfunction lendloopSign(secret, timestamp, method, path, body) {\n  const mac = crypto.createHmac('sha256', secret).update(lendloopCanonical(timestamp, method, path, body), 'utf8').digest('hex');\n  return 'sha256=' + mac;\n}\n\n// Constant-time comparison; never short-circuits on content.\nfunction lendloopSafeEqual(a, b) {\n  const x = Buffer.from(a, 'utf8');\n  const y = Buffer.from(b, 'utf8');\n  if (x.length !== y.length) return false;\n  return crypto.timingSafeEqual(x, y);\n}\n\n// req: { timestampHeader, signatureHeader, method, path, body, nowSeconds? }\n// Returns { ok: true } or { ok: false, reason: 'missing' | 'malformed' | 'stale' | 'mismatch' }.\nfunction lendloopVerify(secret, req) {\n  const ts = req.timestampHeader;\n  const sig = req.signatureHeader;\n  if (typeof ts !== 'string' || typeof sig !== 'string' || ts === '' || sig === '') return { ok: false, reason: 'missing' };\n  if (!/^[0-9]{1,15}$/.test(ts)) return { ok: false, reason: 'malformed' };\n  if (!/^sha256=[0-9a-f]{64}$/.test(sig)) return { ok: false, reason: 'malformed' };\n  const now = typeof req.nowSeconds === 'number' ? req.nowSeconds : Date.now() / 1000;\n  if (Math.abs(now - Number(ts)) > SIGNATURE_WINDOW_SECONDS) return { ok: false, reason: 'stale' };\n  const expected = lendloopSign(secret, ts, req.method, req.path, req.body);\n  return lendloopSafeEqual(sig, expected) ? { ok: true } : { ok: false, reason: 'mismatch' };\n}\n// END lendloop-sign\n\nfunction lendloopRedact(input, max) {\n  let s = String(input === undefined || input === null ? '' : input);\n  s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, '[email]');\n  s = s.replace(/Bearer\\s+\\S+/gi, 'Bearer [redacted]');\n  s = s.replace(/sha256=[0-9a-f]{16,}/gi, '[redacted]');\n  s = s.replace(/[A-Za-z0-9_\\-+/=]{24,}/g, '[redacted]');\n  return s.replace(/\\s+/g, ' ').trim().slice(0, max);\n}\n\nfunction lendloopSignedRequest(secret, method, path, bodyString) {\n  const timestamp = Math.floor(Date.now() / 1000);\n  return { timestamp: String(timestamp), signature: lendloopSign(secret, timestamp, method, path, bodyString) };\n}\n\nconst secret = $env.CONVEX_INBOUND_SECRET;\nconst site = $env.CONVEX_SITE_URL;\nif (!secret || !site) throw new Error('CONVEX_INBOUND_SECRET and CONVEX_SITE_URL must be set');\nconst event = $('Verify signature').first().json.event;\nconst failed = Boolean($json.error);\nconst channel = $env.SMTP_ENABLED === 'true' ? 'email' : 'mock';\nconst body = {\n  idempotencyKey: 'notify:' + event.eventId,\n  loanId: event.loan.id,\n  kind: 'notification',\n  status: failed ? 'failed' : 'sent',\n  channel,\n};\nif (failed) body.detail = lendloopRedact(($json.error && ($json.error.message || $json.error)) || 'send failed', 200);\nconst rawBody = JSON.stringify(body);\nconst path = '/n8n/automation-event';\nconst s = lendloopSignedRequest(secret, 'POST', path, rawBody);\nreturn { json: { url: site.replace(/\\/+$/, '') + path, rawBody, idempotencyKey: body.idempotencyKey, timestamp: s.timestamp, signature: s.signature } };"
+      },
+      "id": "lendloop-build-write-back-14",
+      "name": "Build write-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{ $json.idempotencyKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.rawBody }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "lendloop-write-back-notify-eventid--15",
+      "name": "Write back notify:<eventId>",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Loan event webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond": {
+      "main": [
+        [
+          {
+            "node": "Signature ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature ok?": {
+      "main": [
+        [
+          {
+            "node": "By event type",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "By event type": {
+      "main": [
+        [
+          {
+            "node": "Compose loan.requested",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compose loan.approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compose loan.declined",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compose loan.cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compose loan.returned",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "Build write-back",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build write-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email configured?": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mock channel (log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock channel (log)": {
+      "main": [
+        [
+          {
+            "node": "Build write-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build write-back": {
+      "main": [
+        [
+          {
+            "node": "Write back notify:<eventId>",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose loan.requested": {
+      "main": [
+        [
+          {
+            "node": "Email configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose loan.approved": {
+      "main": [
+        [
+          {
+            "node": "Email configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose loan.declined": {
+      "main": [
+        [
+          {
+            "node": "Email configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose loan.cancelled": {
+      "main": [
+        [
+          {
+            "node": "Email configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose loan.returned": {
+      "main": [
+        [
+          {
+            "node": "Email configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "errorWorkflow": "lendloop-error-handler",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "tags": []
+}

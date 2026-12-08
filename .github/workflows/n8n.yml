@@ -1,0 +1,43 @@
+name: n8n
+
+on:
+  pull_request:
+    paths:
+      - "n8n/**"
+      - "docker-compose.yml"
+      - ".github/workflows/n8n.yml"
+  push:
+    branches: [main]
+    paths:
+      - "n8n/**"
+      - "docker-compose.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  snippets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Workflow JSON is generated from n8n/lib/sign.js; fail if committed copies are stale or drifted.
+      - run: node n8n/scripts/build-workflows.mjs --check
+      - run: node n8n/scripts/check-snippets.mjs
+
+  gitleaks-workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan n8n/workflows and n8n/lib for secrets
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz -o gitleaks.tgz
+          mkdir gitleaks-bin && tar -xzf gitleaks.tgz -C gitleaks-bin
+          ./gitleaks-bin/gitleaks dir n8n/workflows --no-banner --redact --exit-code 1
+          ./gitleaks-bin/gitleaks dir n8n/lib/sign.js --no-banner --redact --exit-code 1

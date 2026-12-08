@@ -63,11 +63,11 @@
 ## 9. n8n workflows and local infra (agent: n8n)
 
 - [ ] 9.1 Write `docker-compose.yml` with **`n8nio/n8n:2.49.9`**, pinned Postgres and Mailpit tags, `N8N_ENCRYPTION_KEY`, the task-runner settings from design D19, execution retention, and secrets from `.env`. Verify: the containers are healthy, and a startup check workflow confirms the Code node can `require('crypto')` and read both secrets (otherwise apply the D19 fallback).
-- [ ] 9.2 Write `n8n/lib/sign.js` and its unit test against the shared vectors. Verify: its output matches `lib/hmac.ts`.
+- [x] 9.2 Write `n8n/lib/sign.js` and its unit test against the shared vectors. Verify: its output matches `lib/hmac.ts`.
 - [ ] 9.3 Build `request-notification.json` (verify → 202 → Switch → compose with the neighbourhood name → mock or SMTP → write-back `notify:<eventId>`, with retries and `errorWorkflow`). Verify: a signed curl gets 202 plus a log entry, and an unsigned curl gets 401.
 - [ ] 9.4 Build `overdue-reminders.json` (09:00 UTC plus manual trigger → signed GET → send → write-back `reminder:<loanId>:<date>`). Verify: running it twice on the same day records one reminder.
 - [ ] 9.5 Build `error-handler.json` (Error Trigger → redact → signed POST). Verify: a forced failure creates exactly one record.
-- [ ] 9.6 Add the CI snippet-diff check and a gitleaks scan of `n8n/workflows/`. Verify: both pass.
+- [x] 9.6 Add the CI snippet-diff check and a gitleaks scan of `n8n/workflows/`. Verify: both pass.
 
 ## 10. Public, tenancy and onboarding UI (agent: ui-public-tenancy)
 
