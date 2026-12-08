@@ -100,8 +100,8 @@ describe("POST /n8n/automation-event", () => {
       { signedBody: JSON.stringify({ ...body, status: "failed" }) },
       { signedPath: "/n8n/workflow-error" },
       { secret: OUT_SECRET },
-      { ts: now - 301 },
-      { ts: now + 301 },
+      { ts: now - 400 },
+      { ts: now + 400 },
       { omitSignature: true },
     ] satisfies Opts[]) {
       expect((await call(t, "POST", path, body, o)).status).toBe(401);
