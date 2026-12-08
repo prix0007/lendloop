@@ -8,6 +8,7 @@ import { useTenant } from "@/components/app/tenant-context";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { ConversationView } from "@/components/chat/conversation-view";
 import { ModerationQueue } from "@/components/chat/moderation-queue";
+import { QueryBoundary } from "@/components/admin/admin-only";
 import { EmptyState } from "@/components/app/states";
 
 export function ChatPageClient() {
@@ -54,9 +55,13 @@ export function ChatPageClient() {
         <ModerationQueue />
       ) : (
         <div className="grid gap-4 md:grid-cols-[18rem_1fr]">
-          <ConversationList selectedId={selected} onSelect={select} />
+          <QueryBoundary>
+            <ConversationList selectedId={selected} onSelect={select} />
+          </QueryBoundary>
           {selected ? (
-            <ConversationView key={selected} conversationId={selected} />
+            <QueryBoundary key={selected}>
+              <ConversationView conversationId={selected} />
+            </QueryBoundary>
           ) : (
             <EmptyState title="Select a conversation" />
           )}

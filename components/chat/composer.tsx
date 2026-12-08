@@ -1,6 +1,6 @@
 "use client";
 /** Message composer with length counter, rate-limit and read-only/blocked states (task 13.2). */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { LIMITS } from "@/convex/lib/validators";
@@ -22,6 +22,14 @@ export function Composer({
   const [now, setNow] = useState(() => Date.now());
   const [sent, setSent] = useState<number[]>([]);
 
+  useEffect(() => {
+    const live = sent.filter((t) => now - t < WINDOW_MS);
+    if (live.length < MAX_PER_WINDOW) return;
+    const wait = Math.max(0, live[0] + WINDOW_MS - Date.now()) + 1;
+    const id = setTimeout(() => setNow(Date.now()), wait);
+    return () => clearTimeout(id);
+  }, [sent, now]);
+
   if (disabledReason) {
     return (
       <p role="status" className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
@@ -38,6 +46,8 @@ export function Composer({
 
   async function submit() {
     if (!canSend) return;
+    const t0 = Date.now();
+    if (sent.filter((t) => t0 - t < WINDOW_MS).length >= MAX_PER_WINDOW) return;
     const ok = await onSend(trimmed);
     if (ok) {
       const at = Date.now();
