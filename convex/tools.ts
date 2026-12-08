@@ -5,9 +5,10 @@ import type { QueryCtx } from "./_generated/server";
 import { mutation, query } from "./lib/functions";
 import { requireMember, loadTool } from "./lib/auth";
 import { writeAudit } from "./lib/audit";
-import { forbidden, invalidInput } from "./lib/errors";
+import { conflict, forbidden, invalidInput, rateLimited } from "./lib/errors";
+import { rateLimiter } from "./lib/rateLimits";
 import { todayUtc } from "./lib/dates";
-import { LIMITS, vCategory, vCondition } from "./lib/validators";
+import { CATEGORIES, CONDITIONS, LIMITS, vCategory } from "./lib/validators";
 import type { Availability } from "./lib/validators";
 import { vToolCard, type ToolCard } from "./lib/views";
 import { withdrawTool } from "./model/toolLifecycle";
@@ -23,9 +24,15 @@ type Fields = {
   condition: Doc<"tools">["condition"];
   description: string;
 };
+/** Raw create/update args: category and condition arrive as strings so an unknown value names its field. */
+type RawFields = Omit<Fields, "category" | "condition"> & { category: string; condition: string };
 
 /** Trims and validates the user-supplied fields against LIMITS. INVALID_INPUT names the field. */
-function validateFields(args: Fields): Fields {
+function validateFields(args: RawFields): Fields {
+  const category = CATEGORIES.find((c) => c === args.category);
+  if (category === undefined) throw invalidInput("category", "Unknown category");
+  const condition = CONDITIONS.find((c) => c === args.condition);
+  if (condition === undefined) throw invalidInput("condition", "Unknown condition");
   const name = args.name.trim();
   const description = args.description.trim();
   if (name.length < LIMITS.toolName.min || name.length > LIMITS.toolName.max) {
@@ -37,7 +44,7 @@ function validateFields(args: Fields): Fields {
       `Description must be ${LIMITS.toolDescription.min}-${LIMITS.toolDescription.max} characters`,
     );
   }
-  return { name, category: args.category, condition: args.condition, description };
+  return { name, category, condition, description };
 }
 
 async function toCards(
@@ -148,8 +155,8 @@ export const create = mutation({
   args: {
     tenantId: v.id("tenants"),
     name: v.string(),
-    category: vCategory,
-    condition: vCondition,
+    category: v.string(),
+    condition: v.string(),
     description: v.string(),
   },
   returns: v.id("tools"),
@@ -158,6 +165,18 @@ export const create = mutation({
     // Listings belong to a real member; a platform admin in oversight cannot own one.
     if (!viewer.membership) throw forbidden();
     const fields = validateFields(args);
+    const limit = await rateLimiter.limit(ctx, "toolCreate", { key: viewer.user._id });
+    if (!limit.ok) throw rateLimited();
+    // Bounded count of the member's active listings (index range read, at most cap rows).
+    const active = await ctx.db
+      .query("tools")
+      .withIndex("by_tenant_owner_active", (q) =>
+        q.eq("tenantId", args.tenantId).eq("ownerId", viewer.user._id).eq("isActive", true),
+      )
+      .take(LIMITS.maxActiveToolsPerMember);
+    if (active.length >= LIMITS.maxActiveToolsPerMember) {
+      throw conflict(`You can have at most ${LIMITS.maxActiveToolsPerMember} active listings`);
+    }
     const now = Date.now();
     const toolId = await ctx.db.insert("tools", {
       tenantId: args.tenantId,
@@ -184,8 +203,8 @@ export const update = mutation({
     tenantId: v.id("tenants"),
     toolId: v.id("tools"),
     name: v.string(),
-    category: vCategory,
-    condition: vCondition,
+    category: v.string(),
+    condition: v.string(),
     description: v.string(),
   },
   returns: v.null(),

@@ -15,9 +15,9 @@ import type { ConversationRow } from "./lib/views";
 type Ctx = QueryCtx | MutationCtx;
 
 /** Upper bound of conversations read per listing (participant rows). */
-const MAX_CONVERSATIONS = 200;
-/** Rows scanned to compute one unread count (own messages are skipped, count capped at LIMITS.unreadCap). */
-const UNREAD_SCAN = 300;
+const MAX_CONVERSATIONS = 100;
+/** Shared budget of message docs scanned (legacy rows without readSeq) across one listing. */
+const UNREAD_SCAN_BUDGET = 5000;
 const MAX_REPORTED = 100;
 
 const dmKeyOf = (a: Id<"users">, b: Id<"users">) => (a < b ? `${a}:${b}` : `${b}:${a}`);
@@ -49,11 +49,30 @@ async function isActiveMember(ctx: Ctx, tenantId: Id<"tenants">, userId: Id<"use
   return m !== null && m.status === "active";
 }
 
-async function countUnread(ctx: Ctx, conversationId: Id<"conversations">, me: Id<"users">, since: number): Promise<number> {
+/**
+ * Unread badge value (capped at LIMITS.unreadCap). Fixed cost via per-conversation sequence numbers:
+ * messageSeq (conversation) minus readSeq (participant); missing values count as 0. Legacy
+ * participants (no readSeq) fall back to a bounded scan of at most unreadCap+1 messages, charged
+ * against `budget`; once the budget is spent the badge shows the cap.
+ */
+async function countUnread(
+  ctx: Ctx,
+  conv: Doc<"conversations">,
+  part: Doc<"conversationParticipants"> | undefined,
+  me: Id<"users">,
+  since: number,
+  budget: { left: number },
+): Promise<number> {
+  if (part?.readSeq !== undefined) {
+    return Math.min(Math.max((conv.messageSeq ?? 0) - part.readSeq, 0), LIMITS.unreadCap);
+  }
+  if (budget.left <= 0) return LIMITS.unreadCap;
+  const take = LIMITS.unreadCap + 1;
   const rows = await ctx.db
     .query("messages")
-    .withIndex("by_conversation_created", (q) => q.eq("conversationId", conversationId).gt("createdAt", since))
-    .take(UNREAD_SCAN);
+    .withIndex("by_conversation_created", (q) => q.eq("conversationId", conv._id).gt("createdAt", since))
+    .take(take);
+  budget.left -= rows.length;
   let n = 0;
   for (const m of rows) {
     if (m.authorId !== me && m.deletedAt === undefined && m.hiddenBy === undefined) n++;
@@ -81,7 +100,7 @@ async function buildRows(ctx: Ctx, tenantId: Id<"tenants">, viewer: TenantViewer
     .query("conversationParticipants")
     .withIndex("by_user_tenant", (q) => q.eq("userId", me).eq("tenantId", tenantId))
     .take(MAX_CONVERSATIONS);
-  const lastRead = new Map<string, number>(parts.map((p) => [p.conversationId, p.lastReadAt]));
+  const partOf = new Map<string, Doc<"conversationParticipants">>(parts.map((p) => [p.conversationId, p]));
 
   const convs: Doc<"conversations">[] = [];
   if (viewer.membership) {
@@ -96,12 +115,17 @@ async function buildRows(ctx: Ctx, tenantId: Id<"tenants">, viewer: TenantViewer
     if (c && c.tenantId === tenantId) convs.push(c);
   }
 
+  // Newest first, so the shared scan budget goes to the most active conversations.
+  convs.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+  const budget = { left: UNREAD_SCAN_BUDGET };
+
   for (const conv of convs) {
     if (seen.has(conv._id)) continue;
     seen.add(conv._id);
     let title = "Neighbourhood channel";
     let otherUserId: Id<"users"> | null = null;
     let blocked = false;
+    let blockedByMe = false;
     if (conv.kind === "loan") {
       const loan = conv.loanId ? await ctx.db.get(conv.loanId) : null;
       if (!loan || loan.tenantId !== tenantId) continue;
@@ -111,9 +135,15 @@ async function buildRows(ctx: Ctx, tenantId: Id<"tenants">, viewer: TenantViewer
       otherUserId = otherOfDm(conv, me);
       if (!otherUserId) continue;
       title = await firstNameOf(ctx, cache, otherUserId);
-      blocked = await isBlockedEitherWay(ctx, tenantId, me, otherUserId);
+      const mine = await ctx.db
+        .query("blocks")
+        .withIndex("by_pair", (q) => q.eq("tenantId", tenantId).eq("blockerId", me).eq("blockedId", otherUserId!))
+        .first();
+      blockedByMe = mine !== null;
+      blocked = blockedByMe || (await isBlockedEitherWay(ctx, tenantId, me, otherUserId));
     }
-    const since = lastRead.get(conv._id) ?? viewer.membership?.joinedAt ?? 0;
+    const part = partOf.get(conv._id);
+    const since = part?.lastReadAt ?? viewer.membership?.joinedAt ?? 0;
     rows.push({
       _id: conv._id,
       kind: conv.kind,
@@ -121,9 +151,10 @@ async function buildRows(ctx: Ctx, tenantId: Id<"tenants">, viewer: TenantViewer
       loanId: conv.loanId ?? null,
       otherUserId,
       lastMessageAt: conv.lastMessageAt,
-      unread: await countUnread(ctx, conv._id, me, since),
+      unread: await countUnread(ctx, conv, part, me, since, budget),
       readOnly: conv.readOnly,
       blocked,
+      blockedByMe,
     });
   }
   rows.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
@@ -186,8 +217,34 @@ export const unreadTotal = query({
   returns: v.number(),
   handler: async (ctx, args) => {
     const viewer = await requireMember(ctx, args.tenantId);
-    const rows = await buildRows(ctx, args.tenantId, viewer);
-    return rows.reduce((sum, r) => sum + r.unread, 0);
+    // Only participant rows, conversations and the channel are needed (no loan/tool/block/name reads).
+    const me = viewer.user._id;
+    const parts = await ctx.db
+      .query("conversationParticipants")
+      .withIndex("by_user_tenant", (q) => q.eq("userId", me).eq("tenantId", args.tenantId))
+      .take(MAX_CONVERSATIONS);
+    const partOf = new Map<string, Doc<"conversationParticipants">>(parts.map((p) => [p.conversationId, p]));
+    const convs = new Map<string, Doc<"conversations">>();
+    if (viewer.membership) {
+      const channel = await ctx.db
+        .query("conversations")
+        .withIndex("by_tenant_kind", (q) => q.eq("tenantId", args.tenantId).eq("kind", "channel"))
+        .first();
+      if (channel) convs.set(channel._id, channel);
+    }
+    for (const p of parts) {
+      const c = await ctx.db.get(p.conversationId);
+      if (c && c.tenantId === args.tenantId) convs.set(c._id, c);
+    }
+    const ordered = [...convs.values()].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    const budget = { left: UNREAD_SCAN_BUDGET };
+    let total = 0;
+    for (const conv of ordered) {
+      const part = partOf.get(conv._id);
+      const since = part?.lastReadAt ?? viewer.membership?.joinedAt ?? 0;
+      total += await countUnread(ctx, conv, part, me, since, budget);
+    }
+    return total;
   },
 });
 
@@ -222,10 +279,30 @@ export const send = mutation({
       createdAt: now,
       reported: false,
     });
-    await ctx.db.patch(conv._id, { lastMessageAt: now });
+    const seq = (conv.messageSeq ?? 0) + 1;
+    await ctx.db.patch(conv._id, { lastMessageAt: now, messageSeq: seq });
+    // The sender has by definition read up to their own message (keeps it out of their unread count).
+    await setReadState(ctx, args.tenantId, conv._id, me, now, seq);
     return messageId;
   },
 });
+
+/** Upsert the participant row with the read watermark (channel rows are created lazily). */
+async function setReadState(
+  ctx: MutationCtx,
+  tenantId: Id<"tenants">,
+  conversationId: Id<"conversations">,
+  userId: Id<"users">,
+  now: number,
+  readSeq: number,
+): Promise<void> {
+  const row = await ctx.db
+    .query("conversationParticipants")
+    .withIndex("by_conversation_user", (q) => q.eq("conversationId", conversationId).eq("userId", userId))
+    .first();
+  if (row) await ctx.db.patch(row._id, { lastReadAt: now, readSeq });
+  else await ctx.db.insert("conversationParticipants", { conversationId, tenantId, userId, lastReadAt: now, readSeq });
+}
 
 export const markRead = mutation({
   args: { tenantId: v.id("tenants"), conversationId: v.id("conversations") },
@@ -235,20 +312,7 @@ export const markRead = mutation({
     const conv = await loadConversationAs(ctx, args.tenantId, args.conversationId, viewer, "post");
     const me = viewer.user._id;
     const now = Date.now();
-    const row = await ctx.db
-      .query("conversationParticipants")
-      .withIndex("by_conversation_user", (q) => q.eq("conversationId", conv._id).eq("userId", me))
-      .first();
-    if (row) await ctx.db.patch(row._id, { lastReadAt: now });
-    else {
-      // Channel participation is derived from membership, so the row is created lazily.
-      await ctx.db.insert("conversationParticipants", {
-        conversationId: conv._id,
-        tenantId: args.tenantId,
-        userId: me,
-        lastReadAt: now,
-      });
-    }
+    await setReadState(ctx, args.tenantId, conv._id, me, now, conv.messageSeq ?? 0);
     return null;
   },
 });
@@ -282,7 +346,7 @@ export const openDm = mutation({
       createdAt: now,
     });
     for (const userId of [me, args.otherUserId]) {
-      await ctx.db.insert("conversationParticipants", { conversationId, tenantId: args.tenantId, userId, lastReadAt: now });
+      await ctx.db.insert("conversationParticipants", { conversationId, tenantId: args.tenantId, userId, lastReadAt: now, readSeq: 0 });
     }
     await writeAudit(ctx, {
       tenantId: args.tenantId,

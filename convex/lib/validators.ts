@@ -89,6 +89,8 @@ export const LIMITS = {
   overdueBatchMax: 200,
   messagesPageSize: 50,
   unreadCap: 99,
+  /** Active listings one member may hold per neighbourhood (keeps removal/withdrawal bounded). */
+  maxActiveToolsPerMember: 100,
 } as const;
 
 /** Rate limits (design D10). Keys are used with @convex-dev/rate-limiter. */
@@ -96,4 +98,5 @@ export const RATE_LIMITS = {
   loanRequest: { perUser: 10, periodMs: 60 * 60 * 1000 },
   chatSend: { perUser: 30, periodMs: 60 * 1000 },
   inviteRedeem: { perUser: 10, periodMs: 60 * 60 * 1000 },
+  toolCreate: { perUser: 20, periodMs: 60 * 60 * 1000 },
 } as const;

@@ -85,3 +85,40 @@ describe("cancelPendingRequestsOf (cancels pending only)", () => {
     });
   });
 });
+
+describe("cancelPendingRequestsOf (by_tenant_borrower_status batches)", () => {
+  it("cancels more than one batch (250) by re-querying the pending range until empty", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    await t.run(async (raw) => {
+      const db = triggers.wrapDB(raw).db;
+      const base = {
+        tenantId: s.tenantId,
+        toolId: s.toolA,
+        ownerId: s.owner,
+        borrowerId: s.borrower,
+        startDate: "2030-01-01",
+        endDate: "2030-01-02",
+        createdAt: Date.now(),
+      };
+      for (let i = 0; i < 250; i++) await db.insert("loans", { ...base, status: "pending" });
+      await db.insert("loans", { ...base, status: "approved" });
+    });
+    expect(await run(t, (ctx) => cancelPendingRequestsOf(ctx, s.tenantId, s.borrower, s.admin))).toBe(250);
+    await t.run(async (ctx) => {
+      const pending = await ctx.db
+        .query("loans")
+        .withIndex("by_tenant_borrower_status", (q) => q.eq("tenantId", s.tenantId).eq("borrowerId", s.borrower).eq("status", "pending"))
+        .collect();
+      expect(pending).toHaveLength(0);
+    });
+  }, 30_000);
+
+  it("honours opts.limit so callers can stay bounded", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    for (let i = 0; i < 5; i++) await addLoan(t, s, s.tenantId, s.toolA, "pending");
+    expect(await run(t, (ctx) => cancelPendingRequestsOf(ctx, s.tenantId, s.borrower, s.admin, { limit: 3 }))).toBe(3);
+    expect(await run(t, (ctx) => cancelPendingRequestsOf(ctx, s.tenantId, s.borrower, s.admin))).toBe(2);
+  });
+});

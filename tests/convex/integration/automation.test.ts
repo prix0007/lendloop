@@ -173,6 +173,22 @@ describe("automation.listOverdue", () => {
     expect(await t.query(internal.automation.listOverdue, { today })).toHaveLength(0);
   });
 
+  it("stops listing a loan once the owner or the borrower is no longer an active member", async () => {
+    for (const who of ["owner", "borrower"] as const) {
+      const t = makeT();
+      const s = await seedTenant(t, { status: "approved", endDate: "2030-02-07" });
+      expect(await t.query(internal.automation.listOverdue, { today })).toHaveLength(1);
+      await t.run(async (ctx) => {
+        const m = await ctx.db
+          .query("memberships")
+          .withIndex("by_tenant_user", (q) => q.eq("tenantId", s.tenantId).eq("userId", s[who]))
+          .unique();
+        await ctx.db.patch(m!._id, { status: "removed" });
+      });
+      expect(await t.query(internal.automation.listOverdue, { today }), who).toHaveLength(0);
+    }
+  });
+
   it("omits a loan with a sent reminder today, keeps it after a failed one, and returns it again tomorrow", async () => {
     const t = makeT();
     const s = await seedTenant(t, { status: "approved", endDate: "2030-02-07" });

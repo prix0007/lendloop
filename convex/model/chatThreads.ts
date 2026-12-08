@@ -32,6 +32,7 @@ export async function createLoanThread(ctx: MutationCtx, loan: Doc<"loans">): Pr
       tenantId: loan.tenantId,
       userId,
       lastReadAt: now,
+      readSeq: 0,
     });
   }
   await writeAudit(ctx, {

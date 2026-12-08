@@ -2,11 +2,13 @@
 import { v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query } from "./lib/functions";
+import { internalMutation, mutation, query } from "./lib/functions";
 import { conflict, notFound } from "./lib/errors";
 import { requireMember, requireTenantAdmin } from "./lib/auth";
 import { writeAudit } from "./lib/audit";
 import { withdrawMember } from "./lib/helpers";
+import { hasOtherActiveMembers, isLastActiveAdmin, withdrawBatch } from "./model/membership";
+import { internal } from "./_generated/api";
 import { vDirectoryEntry, vMemberRow } from "./lib/views";
 import { vMembershipStatus, vTenantRole } from "./lib/validators";
 
@@ -24,27 +26,6 @@ async function loadMembership(
   const membership = await ctx.db.get(membershipId);
   if (!membership || membership.tenantId !== tenantId) throw notFound("Member");
   return membership;
-}
-
-/** True when `membership` is the only active admin of its tenant. */
-async function isLastActiveAdmin(ctx: MutationCtx, membership: Doc<"memberships">): Promise<boolean> {
-  if (membership.role !== "admin" || membership.status !== "active") return false;
-  const admins = await ctx.db
-    .query("memberships")
-    .withIndex("by_tenant_role_status", (q) =>
-      q.eq("tenantId", membership.tenantId).eq("role", "admin").eq("status", "active"),
-    )
-    .take(2);
-  return admins.every((a) => a._id === membership._id);
-}
-
-/** True when the tenant has at least one active member other than `membership`. */
-async function hasOtherActiveMembers(ctx: MutationCtx, membership: Doc<"memberships">): Promise<boolean> {
-  const active = await ctx.db
-    .query("memberships")
-    .withIndex("by_tenant_status", (q) => q.eq("tenantId", membership.tenantId).eq("status", "active"))
-    .take(2);
-  return active.some((m) => m._id !== membership._id);
 }
 
 /** Tenant admin / platform admin. No emails. */
@@ -105,7 +86,7 @@ export const approve = mutation({
     const viewer = await requireTenantAdmin(ctx, args.tenantId);
     const membership = await loadMembership(ctx, args.tenantId, args.membershipId);
     if (membership.status !== "pending") throw conflict("Only pending members can be approved");
-    await ctx.db.patch("memberships", membership._id, { status: "active" });
+    await ctx.db.patch("memberships", membership._id, { status: "active", removedByAdmin: undefined });
     await writeAudit(ctx, {
       tenantId: args.tenantId,
       actorId: viewer.user._id,
@@ -125,7 +106,7 @@ export const reject = mutation({
     const viewer = await requireTenantAdmin(ctx, args.tenantId);
     const membership = await loadMembership(ctx, args.tenantId, args.membershipId);
     if (membership.status !== "pending") throw conflict("Only pending members can be rejected");
-    await ctx.db.patch("memberships", membership._id, { status: "removed" });
+    await ctx.db.patch("memberships", membership._id, { status: "removed", removedByAdmin: true });
     await writeAudit(ctx, {
       tenantId: args.tenantId,
       actorId: viewer.user._id,
@@ -152,7 +133,22 @@ export const remove = mutation({
     ) {
       throw conflict("The neighbourhood must keep at least one admin");
     }
-    await withdrawMember(ctx, membership, viewer.user._id);
+    const res = await withdrawMember(ctx, membership, viewer.user._id, { byAdmin: true });
+    // The helper's own "member.removed" row cannot carry the oversight flag (frozen signature), so a
+    // summary row records whether a platform admin acted in oversight (CC7.2).
+    await writeAudit(ctx, {
+      tenantId: args.tenantId,
+      actorId: viewer.user._id,
+      action: "member.removed.admin",
+      targetType: "membership",
+      targetId: membership._id,
+      metadata: {
+        userId: membership.userId,
+        oversight: viewer.oversight,
+        toolsWithdrawn: res.toolsWithdrawn,
+        requestsCancelled: res.requestsCancelled,
+      },
+    });
     return null;
   },
 });
@@ -220,6 +216,26 @@ export const leave = mutation({
       throw conflict("Hand over the admin role before leaving");
     }
     await withdrawMember(ctx, viewer.membership, viewer.user._id);
+    return null;
+  },
+});
+
+/**
+ * Scheduled continuation of withdrawMember: finishes the bounded cleanup (50 listings, 100 requests
+ * per run) for a member who is already removed, rescheduling itself until nothing remains. Stops if
+ * the member has meanwhile rejoined, so a new membership's listings are never withdrawn.
+ */
+export const continueWithdrawal = internalMutation({
+  args: { tenantId: v.id("tenants"), userId: v.id("users"), actorId: v.id("users") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_tenant_user", (q) => q.eq("tenantId", args.tenantId).eq("userId", args.userId))
+      .unique();
+    if (!membership || membership.status !== "removed") return null;
+    const { more } = await withdrawBatch(ctx, args.tenantId, args.userId, args.actorId);
+    if (more) await ctx.scheduler.runAfter(0, internal.members.continueWithdrawal, args);
     return null;
   },
 });

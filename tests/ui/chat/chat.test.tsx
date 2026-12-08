@@ -52,7 +52,7 @@ function wrap(ui: ReactNode, role: "member" | "admin" = "member") {
 }
 const row = (over: Record<string, unknown> = {}) => ({
   _id: cid, kind: "loan", title: "Ladder", loanId: null, otherUserId: null,
-  lastMessageAt: 1, unread: 0, readOnly: false, blocked: false, ...over,
+  lastMessageAt: 1, unread: 0, readOnly: false, blocked: false, blockedByMe: false, ...over,
 });
 const msg = (over: Record<string, unknown> = {}) => ({
   _id: "m1", authorId: "u2", authorFirstName: "Bea", body: "hello", createdAt: 1, state: "visible", isMine: false, ...over,
@@ -162,10 +162,16 @@ describe("ConversationView", () => {
     expect(screen.getByText(/read-only/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
     a.unmount();
-    mocks.queries["chat:listConversations"] = [row({ kind: "dm", otherUserId: "u2", blocked: true })];
-    wrap(<ConversationView conversationId={cid} />);
+    mocks.queries["chat:listConversations"] = [row({ kind: "dm", otherUserId: "u2", blocked: true, blockedByMe: true })];
+    const b = wrap(<ConversationView conversationId={cid} />);
     expect(screen.getByText(/blocked/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Unblock" })).toBeInTheDocument();
+    b.unmount();
+    // Blocked by the other party: no Unblock action, only an explanation.
+    mocks.queries["chat:listConversations"] = [row({ kind: "dm", otherUserId: "u2", blocked: true, blockedByMe: false })];
+    wrap(<ConversationView conversationId={cid} />);
+    expect(screen.queryByRole("button", { name: "Unblock" })).toBeNull();
+    expect(screen.getByText("You can't message this person")).toBeInTheDocument();
   });
 
   it("marks the conversation read when it has unread messages", async () => {

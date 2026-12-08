@@ -14,6 +14,7 @@ import rateLimiter from "@convex-dev/rate-limiter/test";
 import schema from "../../convex/schema";
 import { triggers } from "../../convex/lib/counters";
 import type { MutationCtx } from "../../convex/_generated/server";
+import type { Id } from "../../convex/_generated/dataModel";
 
 export const modules = import.meta.glob(["../../convex/**/*.ts", "../../convex/**/*.js", "!../../convex/**/*.test.ts", "!../../convex/**/*.d.ts"]);
 
@@ -35,4 +36,17 @@ export function asUser(t: T, user: { clerkId: string; email: string; firstName: 
 /** Like t.run, but with ctx.db wrapped by the aggregate triggers (use for all fixture writes). */
 export function seedRun<R>(t: T, fn: (ctx: MutationCtx) => Promise<R>): Promise<R> {
   return t.run((raw) => fn(triggers.wrapDB(raw as unknown as MutationCtx)));
+}
+
+/**
+ * Seeds the oversight grant a platform admin normally obtains through platform.recordOversight
+ * (lib/auth.ts requireMember demands it). Use in fixtures; tests of the grant itself call the mutation.
+ */
+export function grantOversight(
+  t: T,
+  userId: Id<"users">,
+  tenantId: Id<"tenants">,
+  expiresAt = Date.now() + 60 * 60 * 1000,
+) {
+  return t.run((ctx) => ctx.db.insert("oversightGrants", { userId, tenantId, expiresAt }));
 }

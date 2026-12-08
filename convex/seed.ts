@@ -310,7 +310,7 @@ async function seedChat(
     const now = Date.now();
     const id = await ctx.db.insert("conversations", { tenantId: mapleId, kind: "dm", dmKey, lastMessageAt: now, readOnly: false, createdAt: now });
     for (const userId of [userIds.sam, userIds.lee]) {
-      await ctx.db.insert("conversationParticipants", { conversationId: id, tenantId: mapleId, userId, lastReadAt: 0 });
+      await ctx.db.insert("conversationParticipants", { conversationId: id, tenantId: mapleId, userId, lastReadAt: 0, readSeq: 0 });
     }
     dm = (await ctx.db.get(id))!;
     bump("conversations");

@@ -132,7 +132,7 @@ Prerequisites: Node 22, Docker, a Clerk application, a Convex account. Secrets a
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex env | Issuer for `convex/auth.config.ts` |
 | `CLERK_WEBHOOK_SECRET` | Convex env | Svix verification of `/clerk-webhook` |
 | `PLATFORM_ADMIN_EMAILS` | Convex env | Allow-list for `platform:bootstrap` |
-| `N8N_WEBHOOK_URL` | Convex env | Where `outbox.deliver` POSTs |
+| `N8N_WEBHOOK_URL` | Convex env | Where `outbox.deliver` POSTs. **Must be `https://`** (redirects are not followed). `http://localhost` works only with `ALLOW_INSECURE_AUTOMATION_URL=1` (development) |
 | `N8N_INBOUND_SECRET` | Convex env and n8n | Signs Convex to n8n requests |
 | `CONVEX_INBOUND_SECRET` | Convex env and n8n | Signs n8n to Convex requests |
 | `N8N_BLOCK_ENV_ACCESS_IN_NODE`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto` | n8n | Task-runner settings for the Code nodes (D19) |

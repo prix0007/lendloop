@@ -67,10 +67,11 @@ describe("admin.auditLog", () => {
 
   it("platform admin sees any tenant and the platform-wide log (system actor has null name)", async () => {
     const { t, b, root } = await seed();
+    await asUser(t, root).mutation(api.platform.recordOversight, { tenantId: b });
     const bRows = await asUser(t, root).query(api.admin.auditLog, { tenantId: b, paginationOpts: opts(10) });
-    expect(bRows.page.map((r) => r.action)).toEqual(["b.0"]);
+    expect(bRows.page.map((r) => r.action)).toEqual(["oversight.accessed", "b.0"]);
     const all = await asUser(t, root).query(api.admin.auditLog, { paginationOpts: opts(20) });
-    expect(all.page).toHaveLength(7);
-    expect(all.page[0]).toMatchObject({ action: "sys.0", actorFirstName: null, tenantId: null, metadata: null });
+    expect(all.page).toHaveLength(8); // 7 seeded + the oversight.accessed row
+    expect(all.page.find((r) => r.action === "sys.0")).toMatchObject({ actorFirstName: null, tenantId: null, metadata: null });
   });
 });

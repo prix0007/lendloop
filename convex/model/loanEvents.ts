@@ -53,6 +53,9 @@ export async function enqueueLoanEvent(
     eventId,
     type,
     loanId: loan._id,
+    // Lets account deletion find and scrub this row (users.removeFromClerk).
+    recipientId,
+    actorId,
     payload,
     status: "pending",
     attempts: 0,

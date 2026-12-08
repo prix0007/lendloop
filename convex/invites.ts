@@ -1,7 +1,7 @@
 /** Owner: tenancy (task 3.2). Spec: tenancy "Invite links"; design D16. */
 import { v } from "convex/values";
 import { mutation, query } from "./lib/functions";
-import { appError, invalidInput, notFound, rateLimited } from "./lib/errors";
+import { invalidInput, notFound, rateLimited } from "./lib/errors";
 import { vInviteRow } from "./lib/views";
 import { requireTenantAdmin, requireUser } from "./lib/auth";
 import { writeAudit } from "./lib/audit";
@@ -13,7 +13,7 @@ const MAX_INVITE_USES = 10_000;
 const MAX_TOKEN_LENGTH = 128;
 const LIST_LIMIT = 100;
 
-const invalidInvite = () => appError("NOT_FOUND", "Invite not valid");
+const INVALID = { status: "invalid" as const, tenantSlug: "" };
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = "";
@@ -126,13 +126,20 @@ export const list = query({
 });
 
 /**
- * Signed-in user. Invalid/expired/revoked/used-up → NOT_FOUND "Invite not valid" (generic, no
- * tenant info). Rate limited (inviteRedeem). Already active member → "already_member", no use++.
+ * Signed-in user. Invalid/expired/revoked/used-up → { status: "invalid", tenantSlug: "" } (generic,
+ * no tenant info; returned, not thrown, so the inviteRedeem limiter write commits and bad guesses
+ * count). Rate limited (inviteRedeem; RATE_LIMITED throws). Already active member → "already_member",
+ * no use++. A member removed/rejected by an admin always rejoins as "pending".
  */
 export const redeem = mutation({
   args: { token: v.string() },
   returns: v.object({
-    status: v.union(v.literal("active"), v.literal("pending"), v.literal("already_member")),
+    status: v.union(
+      v.literal("active"),
+      v.literal("pending"),
+      v.literal("already_member"),
+      v.literal("invalid"),
+    ),
     tenantSlug: v.string(),
   }),
   handler: async (ctx, { token }) => {
@@ -140,7 +147,7 @@ export const redeem = mutation({
     const limit = await rateLimiter.limit(ctx, "inviteRedeem", { key: user._id });
     if (!limit.ok) throw rateLimited();
 
-    if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) throw invalidInvite();
+    if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) return INVALID;
     const tokenHash = await sha256Hex(token);
     const invite = await ctx.db
       .query("invites")
@@ -153,10 +160,10 @@ export const redeem = mutation({
       invite.expiresAt <= now ||
       (invite.maxUses !== undefined && invite.uses >= invite.maxUses)
     ) {
-      throw invalidInvite();
+      return INVALID;
     }
     const tenant = await ctx.db.get(invite.tenantId);
-    if (!tenant) throw invalidInvite();
+    if (!tenant) return INVALID;
 
     const existing = await ctx.db
       .query("memberships")
@@ -166,7 +173,9 @@ export const redeem = mutation({
     // Already awaiting approval: do not consume another use or flip the status.
     if (existing?.status === "pending") return { status: "pending" as const, tenantSlug: tenant.slug };
 
-    const status = invite.requiresApproval ? ("pending" as const) : ("active" as const);
+    // Removed/rejected by an admin: always back through approval, whatever the invite says.
+    const removedByAdmin = existing?.removedByAdmin === true;
+    const status = invite.requiresApproval || removedByAdmin ? ("pending" as const) : ("active" as const);
     let membershipId;
     if (existing) {
       // Previously removed: rejoin as a plain member (no carried-over role or trust).
@@ -176,6 +185,8 @@ export const redeem = mutation({
         role: "member",
         trustedLender: false,
         joinedAt: now,
+        // Stays set until an admin approves (members.approve clears it); cleared for self-leavers.
+        removedByAdmin: removedByAdmin ? true : undefined,
       });
     } else {
       membershipId = await ctx.db.insert("memberships", {
@@ -195,7 +206,7 @@ export const redeem = mutation({
       action: "invite.redeemed",
       targetType: "invite",
       targetId: invite._id,
-      metadata: { membershipId, status, rejoin: existing !== null },
+      metadata: { membershipId, status, rejoin: existing !== null, removedByAdmin },
     });
     return { status, tenantSlug: tenant.slug };
   },

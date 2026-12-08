@@ -144,6 +144,8 @@ export const vConversationRow = v.object({
   readOnly: v.boolean(),
   /** dm only: true if either side blocked the other */
   blocked: v.boolean(),
+  /** dm only: true if the viewer is the blocker (only then may they unblock) */
+  blockedByMe: v.boolean(),
 });
 
 export const vMessageView = v.object({
@@ -238,7 +240,11 @@ export const vTenantDashboard = v.object({
 
 export const vPlatformDashboard = v.object({
   tenants: v.number(),
+  /** true when more tenants exist than were counted (show "100+") */
+  tenantsSaturated: v.boolean(),
   users: v.number(),
+  /** true when more users exist than were counted (show "5000+") */
+  usersSaturated: v.boolean(),
   totals: v.object({
     activeMembers: v.number(),
     pendingMembers: v.number(),

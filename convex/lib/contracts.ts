@@ -95,4 +95,6 @@ export const ENV = {
   clerkWebhookSecret: "CLERK_WEBHOOK_SECRET",
   clerkIssuer: "CLERK_JWT_ISSUER_DOMAIN",
   platformAdminEmails: "PLATFORM_ADMIN_EMAILS",
+  /** Dev only: "1" lets N8N_WEBHOOK_URL be http://localhost (otherwise https is required). */
+  allowInsecureAutomationUrl: "ALLOW_INSECURE_AUTOMATION_URL",
 } as const;

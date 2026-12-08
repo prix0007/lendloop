@@ -158,6 +158,18 @@ export const listOverdue = internalQuery({
         ctx.db.get(loan.borrowerId),
       ]);
       if (!tool || !tenant || !borrower) continue;
+      // No reminders for loans nobody can resolve: borrower or owner is no longer an active member.
+      const [borrowerM, ownerM] = await Promise.all([
+        ctx.db
+          .query("memberships")
+          .withIndex("by_tenant_user", (q) => q.eq("tenantId", loan.tenantId).eq("userId", loan.borrowerId))
+          .unique(),
+        ctx.db
+          .query("memberships")
+          .withIndex("by_tenant_user", (q) => q.eq("tenantId", loan.tenantId).eq("userId", loan.ownerId))
+          .unique(),
+      ]);
+      if (borrowerM?.status !== "active" || ownerM?.status !== "active") continue;
       loans.push({
         loanId: loan._id,
         toolName: tool.name,

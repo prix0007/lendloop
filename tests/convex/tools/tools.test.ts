@@ -113,10 +113,35 @@ describe("tools.create", () => {
     for (const bad of [{ name: "   " }, { name: "x".repeat(81) }, { description: "" }, { description: "x".repeat(501) }]) {
       expect(await code(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields, ...bad }))).toBe("INVALID_INPUT");
     }
-    expect(await code(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields, category: "bogus" as never }))).not.toBe("ok");
+    const fieldOf = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => readAppError(e));
+    const badCat = await fieldOf(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields, category: "bogus" }));
+    expect(badCat).toMatchObject({ code: "INVALID_INPUT", field: "category" });
+    const badCond = await fieldOf(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields, condition: "mint" }));
+    expect(badCond).toMatchObject({ code: "INVALID_INPUT", field: "condition" });
+    expect(await fieldOf(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields, name: "  " }))).toMatchObject({ field: "name" });
+    expect(await fieldOf(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields, description: "" }))).toMatchObject({ field: "description" });
     await t.run(async (ctx) => {
       expect(await ctx.db.query("tools").collect()).toHaveLength(0);
     });
+  });
+
+  it("creates past the hourly rate limit are RATE_LIMITED", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    const u = asUser(t, s.owner);
+    for (let i = 0; i < 20; i++) await u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields });
+    expect(await code(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields }))).toBe("RATE_LIMITED");
+  });
+
+  it("creates at the active-listing cap are CONFLICT; inactive listings do not count", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    for (let i = 0; i < 100; i++) await insertTool(t, s.tenantA, s.owner.id);
+    await insertTool(t, s.tenantA, s.owner.id, { isActive: false, deletedAt: 1 });
+    const u = asUser(t, s.owner);
+    expect(await code(u.mutation(api.tools.create, { tenantId: s.tenantA, ...fields }))).toBe("CONFLICT");
+    // another neighbourhood has its own budget
+    expect(await code(u.mutation(api.tools.create, { tenantId: s.tenantB, ...fields }))).toBe("ok");
   });
 
   it("non-members get NOT_FOUND; anonymous UNAUTHENTICATED; oversight admin FORBIDDEN", async () => {
@@ -337,10 +362,26 @@ describe("admin.removeListing", () => {
     expect(await code(asUser(t, s.admin).mutation(api.admin.removeListing, { ...args, toolId: foreign }))).toBe("NOT_FOUND");
   });
 
+  it("oversight removal records metadata.oversight=true on a summary audit row; a tenant admin records false", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    const a = await insertTool(t, s.tenantA, s.owner.id);
+    const b = await insertTool(t, s.tenantA, s.owner.id);
+    await asUser(t, s.pa).mutation(api.platform.recordOversight, { tenantId: s.tenantA });
+    await asUser(t, s.pa).mutation(api.admin.removeListing, { tenantId: s.tenantA, toolId: a, reason: "policy" });
+    await asUser(t, s.admin).mutation(api.admin.removeListing, { tenantId: s.tenantA, toolId: b, reason: "policy" });
+    await t.run(async (ctx) => {
+      const rows = (await ctx.db.query("auditLog").collect()).filter((r) => r.action === "tool.removed.admin");
+      expect(rows.find((r) => r.targetId === a)?.metadata).toMatchObject({ oversight: true });
+      expect(rows.find((r) => r.targetId === b)?.metadata).toMatchObject({ oversight: false });
+    });
+  });
+
   it("platform admin can remove in any neighbourhood", async () => {
     const t = makeT();
     const s = await seed(t);
     const id = await insertTool(t, s.tenantA, s.owner.id);
+    await asUser(t, s.pa).mutation(api.platform.recordOversight, { tenantId: s.tenantA });
     await asUser(t, s.pa).mutation(api.admin.removeListing, { tenantId: s.tenantA, toolId: id, reason: "policy" });
     await t.run(async (ctx) => {
       expect((await ctx.db.get("tools", id))!.removedBy).toBe(s.pa.id);

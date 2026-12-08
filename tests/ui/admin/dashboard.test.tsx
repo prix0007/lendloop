@@ -97,7 +97,7 @@ describe("tenant dashboard", () => {
     spy.mockRestore();
   });
 
-  it("records oversight once for a platform admin who is not a member", () => {
+  it("AdminOnly no longer records oversight itself (TenantGate does, once per visit)", () => {
     queryResults.set("dashboard:tenant", dash);
     render(
       <InTenant tenant={{ viewerRole: null, oversight: true }}>
@@ -106,14 +106,15 @@ describe("tenant dashboard", () => {
         </AdminOnly>
       </InTenant>,
     );
-    expect(mutations.get("platform:recordOversight")).toHaveBeenCalledTimes(1);
-    expect(mutations.get("platform:recordOversight")).toHaveBeenCalledWith({ tenantId: "tenant1" });
+    expect(mutations.get("platform:recordOversight")).toBeUndefined();
   });
 });
 
 const platform: PlatformDashboard = {
   tenants: 2,
+  tenantsSaturated: false,
   users: 40,
+  usersSaturated: false,
   totals: {
     activeMembers: 30,
     pendingMembers: 1,

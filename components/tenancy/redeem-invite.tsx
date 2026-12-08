@@ -22,7 +22,7 @@ export function RedeemInvite({ token }: { token: string }) {
   const redeem = useCallback(async () => {
     setOutcome("redeeming");
     const result = await run({ token });
-    if (!result) return setOutcome("invalid");
+    if (!result || result.status === "invalid") return setOutcome("invalid");
     if (result.status === "pending") return setOutcome("pending");
     router.replace(`/n/${result.tenantSlug}/tools`);
   }, [run, token, router]);

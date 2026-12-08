@@ -27,6 +27,9 @@ export async function seed(t: T) {
     const platform = await mk("Platform", true);
     const tenantId = await ctx.db.insert("tenants", { slug: "alpha", name: "Alpha", publicCatalog: false, createdAt: now });
     const otherTenantId = await ctx.db.insert("tenants", { slug: "beta", name: "Beta", publicCatalog: false, createdAt: now });
+    for (const tid of [tenantId, otherTenantId]) {
+      await ctx.db.insert("oversightGrants", { userId: platform.id, tenantId: tid, expiresAt: now + 60 * 60 * 1000 });
+    }
     const member = (u: U, role: "admin" | "member" = "member", tid = tenantId) =>
       ctx.db.insert("memberships", { tenantId: tid, userId: u.id, role, trustedLender: false, status: "active", joinedAt: now });
     await member(owner);

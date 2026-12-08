@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeT, asUser, type T } from "../harness";
+import { makeT, asUser, grantOversight, type T } from "../harness";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   loadConversationAs,
@@ -67,6 +67,9 @@ async function world() {
   await join(t, tA, pending.id, "member", "pending");
   await join(t, tA, removed.id, "member", "removed");
   await join(t, tB, outsider.id, "admin");
+  // psa has recorded oversight for both tenants (see oversight.test.ts for the grant itself).
+  await grantOversight(t, psa.id, tA);
+  await grantOversight(t, psa.id, tB);
   const toolId = await t.run((ctx) =>
     ctx.db.insert("tools", {
       tenantId: tA,

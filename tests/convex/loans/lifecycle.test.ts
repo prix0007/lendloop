@@ -262,3 +262,58 @@ describe("overlap", () => {
     }
   });
 });
+
+describe("admin.resolveOrphanedLoan (PI1.2)", () => {
+  const range = (a: number, b: number) => ({ startDate: day(a), endDate: day(b) });
+  const removeOwner = (t: T, s: S) =>
+    t.run(async (ctx) => {
+      const m = await ctx.db
+        .query("memberships")
+        .withIndex("by_tenant_user", (q) => q.eq("tenantId", s.tenantId).eq("userId", s.owner.id))
+        .unique();
+      await ctx.db.patch(m!._id, { status: "removed" });
+    });
+  const resolve = (t: T, s: S, u: S["admin"], loanId: Id<"loans">) =>
+    as(t, u).mutation(api.admin.resolveOrphanedLoan, { tenantId: s.tenantId, loanId, reason: "owner left" });
+
+  it("after the owner is removed, an admin can mark the approved loan returned (audited, event to the borrower)", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    const loanId = await addLoan(t, s, { status: "approved", ...range(-5, -2) });
+    await removeOwner(t, s);
+    await resolve(t, s, s.admin, loanId);
+    const snap = await snapshot(t);
+    const loan = snap.loans.find((l) => l._id === loanId)!;
+    expect(loan.status).toBe("returned");
+    expect(loan.returnedAt).toBeDefined();
+    const ev = snap.outbox.find((o) => o.type === "loan.returned")!;
+    expect(ev.payload.recipient.email).toBe(s.borrower.email);
+    const a = snap.audit.find((x) => x.action === "loan.returned")!;
+    expect(a).toMatchObject({ actorId: s.admin.id, targetId: loanId, tenantId: s.tenantId });
+    expect(a.metadata).toMatchObject({ from: "approved", to: "returned", byAdmin: true, reason: "owner left", oversight: false });
+  });
+
+  it("an admin cannot resolve a loan whose owner is still active (CONFLICT); non-approved is CONFLICT too", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    const loanId = await addLoan(t, s, { status: "approved", ...range(-5, -2) });
+    expect(await code(resolve(t, s, s.admin, loanId))).toBe("CONFLICT");
+    await removeOwner(t, s);
+    const pending = await addLoan(t, s, range(1, 2));
+    expect(await code(resolve(t, s, s.admin, pending))).toBe("CONFLICT");
+    expect((await snapshot(t)).loans.find((l) => l._id === loanId)!.status).toBe("approved");
+  });
+
+  it("members are FORBIDDEN, outsiders NOT_FOUND, bad reason INVALID_INPUT", async () => {
+    const t = makeT();
+    const s = await seed(t);
+    const loanId = await addLoan(t, s, { status: "approved", ...range(-5, -2) });
+    await removeOwner(t, s);
+    expect(await code(resolve(t, s, s.other, loanId))).toBe("FORBIDDEN");
+    expect(await code(resolve(t, s, s.borrower, loanId))).toBe("FORBIDDEN");
+    expect(await code(resolve(t, s, s.outsider, loanId))).toBe("NOT_FOUND");
+    expect(
+      await code(as(t, s.admin).mutation(api.admin.resolveOrphanedLoan, { tenantId: s.tenantId, loanId, reason: "  " })),
+    ).toBe("INVALID_INPUT");
+  });
+});
