@@ -105,7 +105,7 @@
 ## 15. Documentation (agent: docs)
 
 - [ ] 15.1 Write the README: overview, architecture diagram (web ↔ Convex ↔ n8n, tenancy model), local setup (including platform bootstrap → first neighbourhood → invite), env var table, the pinned versions, and an acceptance checklist mapping each spec requirement to its test. Verify: a fresh-clone dry run.
-- [ ] 15.2 Write `docs/SECURITY.md` (threat model, data minimisation and SOC 2 mapping from design D20–D22). Verify: every control points to a file or test.
+- [x] 15.2 Write `docs/SECURITY.md` (threat model, data minimisation and SOC 2 mapping from design D20–D22). Verify: every control points to a file or test.
 - [ ] 15.3 Write `docs/PRODUCTION.md`: secret manager and rotation, n8n queue mode and the upgrade policy for the pinned version, dedupe, monitoring, backups and retention (including chat retention), per-user timezones, admin SSO and MFA, the SOC 2 organisational controls, and pen-testing. Verify: owner review.
 
 ## 16. Integration and consistency (Wave 2, Opus)
