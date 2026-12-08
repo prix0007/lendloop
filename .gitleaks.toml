@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholders and test fixtures"
+paths = ['''\.env\.example$''', '''n8n/\.env\.example$''', '''tests/fixtures/hmac-vectors\.json$''']
