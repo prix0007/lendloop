@@ -1,0 +1,50 @@
+[
+  {
+    "secret": "test-secret-alpha",
+    "timestamp": 1700000000,
+    "method": "GET",
+    "path": "/n8n/overdue-loans",
+    "body": "",
+    "signature": "sha256=ef89b9c5b0e9a3479977f6b6ecf6af80412bbcc4aa303e8f318f3689f1a977d4"
+  },
+  {
+    "secret": "test-secret-alpha",
+    "timestamp": 1700000000,
+    "method": "POST",
+    "path": "/n8n/automation-event",
+    "body": "{\"idempotencyKey\":\"reminder:abc:2030-01-02\",\"loanId\":\"abc\",\"kind\":\"reminder\",\"status\":\"sent\",\"channel\":\"mock\"}",
+    "signature": "sha256=6e6b873c9f20dae1005c48da7d7f548f48331a736ba33fc1430de6a15b04ba01"
+  },
+  {
+    "secret": "test-secret-beta",
+    "timestamp": 1700000123,
+    "method": "POST",
+    "path": "/n8n/workflow-error",
+    "body": "{\"idempotencyKey\":\"n8n-error:42\",\"workflowName\":\"Overdue\",\"executionId\":\"42\",\"lastNodeExecuted\":\"Send\",\"message\":\"boom\"}",
+    "signature": "sha256=a037a3b0b90028bfded915f0485cdae7e271716e5a1d31ac650f802a5f6cb028"
+  },
+  {
+    "secret": "another/secret+with=symbols!",
+    "timestamp": 1893456000,
+    "method": "POST",
+    "path": "/webhook/loan-event",
+    "body": "{\"eventId\":\"e1\",\"recipient\":{\"firstName\":\"Zoë\"},\"note\":\"naïve ✓ 日本語\"}",
+    "signature": "sha256=90618b1e5fbb7300fbf06ac30b1ba87cd3e9ab6dfe07baccb98f136f5b1cc825"
+  },
+  {
+    "secret": "test-secret-alpha",
+    "timestamp": 1700000000,
+    "method": "post",
+    "path": "/n8n/automation-event",
+    "body": "line1\nline2\r\n  spaced  ",
+    "signature": "sha256=b9c648ee8fef63ad0d7f22c50e89caa8b2f4b9f8d58d6debb30b83c13c5e3a92"
+  },
+  {
+    "secret": "s",
+    "timestamp": 0,
+    "method": "POST",
+    "path": "/",
+    "body": "{}",
+    "signature": "sha256=8c3c86f138370ed732e760e58fcd69047a7d6d48345b0281864ef98600acfa93"
+  }
+]
