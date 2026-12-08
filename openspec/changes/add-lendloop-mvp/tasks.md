@@ -91,9 +91,9 @@
 
 ## 13. Chat UI (agent: ui-chat)
 
-- [ ] 13.1 Build `/n/[slug]/chat`: conversation list (channel, loan threads, DMs) with unread badges, and a total unread badge in the navigation. Verify: component tests.
-- [ ] 13.2 Build the conversation view: paginated live messages rendered as text only, a composer with length counter, rate-limit and read-only states, and "Message removed" or "Message deleted" placeholders. Verify: component tests, plus an XSS test showing a markup payload is displayed as literal text.
-- [ ] 13.3 Add message actions (delete own, report, which explains that admins can then read the conversation; block or unblock in DMs) and an admin moderation queue (reported messages, hide). Verify: component tests.
+- [x] 13.1 Build `/n/[slug]/chat`: conversation list (channel, loan threads, DMs) with unread badges, and a total unread badge in the navigation. Verify: component tests.
+- [x] 13.2 Build the conversation view: paginated live messages rendered as text only, a composer with length counter, rate-limit and read-only states, and "Message removed" or "Message deleted" placeholders. Verify: component tests, plus an XSS test showing a markup payload is displayed as literal text.
+- [x] 13.3 Add message actions (delete own, report, which explains that admins can then read the conversation; block or unblock in DMs) and an admin moderation queue (reported messages, hide). Verify: component tests.
 
 ## 14. Test harness and e2e (agent: e2e-harness)
 
