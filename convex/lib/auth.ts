@@ -1,5 +1,5 @@
 /**
- * FROZEN CONTRACT (Wave 0) — signatures only. Implemented by agent `auth-roles` (task 2.1).
+ * FROZEN CONTRACT (Wave 0) — signatures frozen; bodies implemented (task 2.1).
  * Single authorization choke point — design.md D2. EVERY public query/mutation calls one of
  * these first. Errors: missing/foreign/invisible → NOT_FOUND; insufficient role → FORBIDDEN;
  * no identity → UNAUTHENTICATED.
@@ -11,7 +11,7 @@
  */
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { notImplemented } from "./errors";
+import { forbidden, notFound, unauthenticated } from "./errors";
 
 export type Ctx = QueryCtx | MutationCtx;
 
@@ -21,27 +21,57 @@ export type TenantViewer = {
   membership: Doc<"memberships"> | null;
   /** true when access is granted solely because the caller is a platform admin. */
   oversight: boolean;
+  /** true for tenant admins and for platform admins (in oversight or as a member). */
   isTenantAdmin: boolean;
 };
 
 /** Resolves the Clerk identity to the users row. UNAUTHENTICATED if no identity or no row. */
-export async function requireUser(_ctx: Ctx): Promise<Doc<"users">> {
-  return notImplemented("requireUser");
+export async function requireUser(ctx: Ctx): Promise<Doc<"users">> {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity || !identity.subject) throw unauthenticated();
+  const user = await ctx.db
+    .query("users")
+    .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+    .unique();
+  if (!user) throw unauthenticated();
+  return user;
 }
 
 /** FORBIDDEN unless users.platformAdmin. */
-export async function requirePlatformAdmin(_ctx: Ctx): Promise<Doc<"users">> {
-  return notImplemented("requirePlatformAdmin");
+export async function requirePlatformAdmin(ctx: Ctx): Promise<Doc<"users">> {
+  const user = await requireUser(ctx);
+  if (!user.platformAdmin) throw forbidden();
+  return user;
 }
 
 /** Active membership required (pending/removed → NOT_FOUND), or platform admin (oversight). */
-export async function requireMember(_ctx: Ctx, _tenantId: Id<"tenants">): Promise<TenantViewer> {
-  return notImplemented("requireMember");
+export async function requireMember(ctx: Ctx, tenantId: Id<"tenants">): Promise<TenantViewer> {
+  const user = await requireUser(ctx);
+  const tenant = await ctx.db.get(tenantId);
+  if (!tenant) throw notFound("Neighbourhood");
+  const membership = await ctx.db
+    .query("memberships")
+    .withIndex("by_tenant_user", (q) => q.eq("tenantId", tenantId).eq("userId", user._id))
+    .unique();
+  if (membership && membership.status === "active") {
+    return {
+      user,
+      membership,
+      oversight: false,
+      isTenantAdmin: membership.role === "admin" || user.platformAdmin,
+    };
+  }
+  if (user.platformAdmin) {
+    return { user, membership: null, oversight: true, isTenantAdmin: true };
+  }
+  throw notFound("Neighbourhood");
 }
 
 /** As requireMember, then FORBIDDEN unless membership.role === "admin" or platform admin. */
-export async function requireTenantAdmin(_ctx: Ctx, _tenantId: Id<"tenants">): Promise<TenantViewer> {
-  return notImplemented("requireTenantAdmin");
+export async function requireTenantAdmin(ctx: Ctx, tenantId: Id<"tenants">): Promise<TenantViewer> {
+  const viewer = await requireMember(ctx, tenantId);
+  if (!viewer.isTenantAdmin) throw forbidden();
+  return viewer;
 }
 
 /**
@@ -49,13 +79,17 @@ export async function requireTenantAdmin(_ctx: Ctx, _tenantId: Id<"tenants">): P
  * opts.includeInactive) inactive. Pass `requireOwner` to also require viewer is the owner.
  */
 export async function loadTool(
-  _ctx: Ctx,
-  _tenantId: Id<"tenants">,
-  _toolId: Id<"tools">,
-  _viewer: TenantViewer,
-  _opts?: { includeInactive?: boolean; requireOwner?: boolean },
+  ctx: Ctx,
+  tenantId: Id<"tenants">,
+  toolId: Id<"tools">,
+  viewer: TenantViewer,
+  opts?: { includeInactive?: boolean; requireOwner?: boolean },
 ): Promise<Doc<"tools">> {
-  return notImplemented("loadTool");
+  const tool = await ctx.db.get(toolId);
+  if (!tool || tool.tenantId !== tenantId) throw notFound("Tool");
+  if (!opts?.includeInactive && (!tool.isActive || tool.deletedAt !== undefined)) throw notFound("Tool");
+  if (opts?.requireOwner && tool.ownerId !== viewer.user._id) throw notFound("Tool");
+  return tool;
 }
 
 export type LoanRole = "owner" | "borrower" | "participant" | "participantOrAdmin";
@@ -66,13 +100,24 @@ export type LoanRole = "owner" | "borrower" | "participant" | "participantOrAdmi
  * Any mismatch → NOT_FOUND (admins do NOT get owner/borrower powers).
  */
 export async function loadLoanAs(
-  _ctx: Ctx,
-  _tenantId: Id<"tenants">,
-  _loanId: Id<"loans">,
-  _viewer: TenantViewer,
-  _as: LoanRole,
+  ctx: Ctx,
+  tenantId: Id<"tenants">,
+  loanId: Id<"loans">,
+  viewer: TenantViewer,
+  as: LoanRole,
 ): Promise<Doc<"loans">> {
-  return notImplemented("loadLoanAs");
+  const loan = await ctx.db.get(loanId);
+  if (!loan || loan.tenantId !== tenantId) throw notFound("Loan");
+  const uid = viewer.user._id;
+  const isOwner = loan.ownerId === uid;
+  const isBorrower = loan.borrowerId === uid;
+  let allowed = false;
+  if (as === "owner") allowed = isOwner;
+  else if (as === "borrower") allowed = isBorrower;
+  else if (as === "participant") allowed = isOwner || isBorrower;
+  else if (as === "participantOrAdmin") allowed = isOwner || isBorrower || viewer.isTenantAdmin;
+  if (!allowed) throw notFound("Loan");
+  return loan;
 }
 
 export type ConversationAccess = "read" | "post" | "moderate";
@@ -83,13 +128,50 @@ export type ConversationAccess = "read" | "post" | "moderate";
  * - channel: any active member read+post; admin moderate
  * - dm: the two participants read+post; admins read+moderate ONLY if a message in it is reported
  * Anything else → NOT_FOUND. ("post" does not check readOnly/blocks — chat.send does.)
+ *
+ * Admins (tenant or platform) also get "read" on channels and loan threads; a platform admin in
+ * oversight is never a participant, so cannot "post". Members of a channel who are not admins
+ * cannot "moderate" (→ NOT_FOUND).
  */
 export async function loadConversationAs(
-  _ctx: Ctx,
-  _tenantId: Id<"tenants">,
-  _conversationId: Id<"conversations">,
-  _viewer: TenantViewer,
-  _access: ConversationAccess,
+  ctx: Ctx,
+  tenantId: Id<"tenants">,
+  conversationId: Id<"conversations">,
+  viewer: TenantViewer,
+  access: ConversationAccess,
 ): Promise<Doc<"conversations">> {
-  return notImplemented("loadConversationAs");
+  const conversation = await ctx.db.get(conversationId);
+  if (!conversation || conversation.tenantId !== tenantId) throw notFound("Conversation");
+  // Defence in depth: the viewer must have been resolved for this tenant.
+  if (viewer.membership ? viewer.membership.tenantId !== tenantId : !viewer.oversight) {
+    throw notFound("Conversation");
+  }
+
+  const uid = viewer.user._id;
+  let isParticipant = false;
+  // Whether an admin (tenant or platform) may see this conversation at all.
+  let adminMayView = true;
+
+  if (conversation.kind === "loan") {
+    if (!conversation.loanId) throw notFound("Conversation");
+    const loan = await ctx.db.get(conversation.loanId);
+    if (!loan || loan.tenantId !== tenantId) throw notFound("Conversation");
+    isParticipant = loan.ownerId === uid || loan.borrowerId === uid;
+  } else if (conversation.kind === "channel") {
+    isParticipant = viewer.membership !== null && viewer.membership.status === "active";
+  } else {
+    isParticipant = conversation.dmKey !== undefined && conversation.dmKey.split(":").includes(uid);
+    const reported = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation_reported", (q) => q.eq("conversationId", conversationId).eq("reported", true))
+      .first();
+    adminMayView = reported !== null;
+  }
+
+  let allowed = false;
+  if (access === "post") allowed = isParticipant;
+  else if (access === "read") allowed = isParticipant || (viewer.isTenantAdmin && adminMayView);
+  else allowed = viewer.isTenantAdmin && adminMayView;
+  if (!allowed) throw notFound("Conversation");
+  return conversation;
 }
