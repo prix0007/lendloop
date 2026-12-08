@@ -1,6 +1,17 @@
-import { RoutePlaceholder } from "@/components/app/placeholder";
+"use client";
+import { AdminOnly } from "@/components/admin/admin-only";
+import { InvitesPanel } from "@/components/admin/invites-panel";
+import { MembersPanel } from "@/components/admin/members-panel";
 
-/** Owner: ui-admin-roles-dashboard (task 12.2). */
+/** Task 12.2: members, roles, invites. */
 export default function MembersPage() {
-  return <RoutePlaceholder route="/n/[slug]/admin/members" owner="ui-admin-roles-dashboard" />;
+  return (
+    <div className="flex flex-col gap-8">
+      <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
+      <AdminOnly>
+        <MembersPanel />
+        <InvitesPanel />
+      </AdminOnly>
+    </div>
+  );
 }

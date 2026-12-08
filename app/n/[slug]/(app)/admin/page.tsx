@@ -1,6 +1,23 @@
-import { RoutePlaceholder } from "@/components/app/placeholder";
+"use client";
+import { Suspense } from "react";
+import { AdminLoans } from "@/components/admin/admin-loans";
+import { AdminOnly } from "@/components/admin/admin-only";
+import { FailuresPanel } from "@/components/admin/failures-panel";
+import { ListingsModeration } from "@/components/admin/remove-listing";
+import { LoadingList } from "@/components/app/states";
 
-/** Owner: ui-admin-roles-dashboard (task 12.3): loans, remove listing, failures, moderation queue link. */
+/** Task 12.3: loans, remove listing, automation failures. */
 export default function AdminPage() {
-  return <RoutePlaceholder route="/n/[slug]/admin" owner="ui-admin-roles-dashboard" />;
+  return (
+    <div className="flex flex-col gap-8">
+      <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
+      <AdminOnly>
+        <Suspense fallback={<LoadingList label="Loading loans" />}>
+          <AdminLoans />
+        </Suspense>
+        <FailuresPanel />
+        <ListingsModeration />
+      </AdminOnly>
+    </div>
+  );
 }
