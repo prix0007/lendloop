@@ -5,7 +5,8 @@
  */
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { notImplemented } from "../lib/errors";
+import { writeAudit } from "../lib/audit";
+import { withdrawTool, cancelPendingRequestsOf } from "../lib/helpers";
 
 /**
  * Removal/leave side effects (spec tenancy): withdraw ALL the member's active listings in the
@@ -13,9 +14,49 @@ import { notImplemented } from "../lib/errors";
  * loans untouched, set membership.status = "removed". Caller enforces lock-out guards. Audited.
  */
 export async function withdrawMember(
-  _ctx: MutationCtx,
-  _membership: Doc<"memberships">,
-  _actorId: Id<"users">,
+  ctx: MutationCtx,
+  membership: Doc<"memberships">,
+  actorId: Id<"users">,
 ): Promise<{ toolsWithdrawn: number; requestsCancelled: number }> {
-  return notImplemented("withdrawMember");
+  const { tenantId, userId } = membership;
+
+  // Snapshot the member's active listings first (withdrawal mutates the rows we iterate).
+  const activeTools: Doc<"tools">[] = [];
+  for await (const tool of ctx.db
+    .query("tools")
+    .withIndex("by_tenant_owner", (q) =>
+      q.eq("tenantId", tenantId).eq("ownerId", userId),
+    )) {
+    if (tool.isActive) activeTools.push(tool);
+  }
+  for (const tool of activeTools) {
+    await withdrawTool(ctx, tool, actorId, { force: true });
+  }
+
+  const requestsCancelled = await cancelPendingRequestsOf(
+    ctx,
+    tenantId,
+    userId,
+    actorId,
+  );
+
+  const previousStatus = membership.status;
+  await ctx.db.patch("memberships", membership._id, { status: "removed" });
+  await writeAudit(ctx, {
+    tenantId,
+    actorId,
+    action: "member.removed",
+    targetType: "membership",
+    targetId: membership._id,
+    metadata: {
+      userId,
+      from: previousStatus,
+      to: "removed",
+      toolsWithdrawn: activeTools.length,
+      requestsCancelled,
+      self: actorId === userId,
+    },
+  });
+
+  return { toolsWithdrawn: activeTools.length, requestsCancelled };
 }
