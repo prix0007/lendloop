@@ -41,11 +41,11 @@
 
 ## 6. Integration backend (agent: integration-backend)
 
-- [ ] 6.1 Implement `lib/hmac.ts` and the shared vectors in `tests/fixtures/hmac-vectors.json`. Verify: tests for a valid request, tampering, the wrong path, a stale timestamp, missing headers and the wrong-direction secret.
-- [ ] 6.2 Implement the outbox: `enqueue`, `deliver`, `recordResult`, the backoff, the `failed` state, delivery mirroring, the `sweep` cron and the failed-row counter. Verify: fake-timer tests for a recovery and for exhaustion.
-- [ ] 6.3 Implement `automation.recordEvent` and `recordWorkflowError` (redaction, tenant resolved from the loan). Verify: tests for created, duplicate, upgrade and redaction.
-- [ ] 6.4 Implement the `http.ts` routes for overdue loans, automation events and workflow errors, with signature checks and the idempotency header check. Verify: httpAction tests for 401, 400 and 200 created or duplicate.
-- [ ] 6.5 Implement `admin.listFailedAutomation` (tenant-scoped, or everything for platform admins) and `requeueOutbox`. Verify: tests for scoping and requeue.
+- [x] 6.1 Implement `lib/hmac.ts` and the shared vectors in `tests/fixtures/hmac-vectors.json`. Verify: tests for a valid request, tampering, the wrong path, a stale timestamp, missing headers and the wrong-direction secret.
+- [x] 6.2 Implement the outbox: `enqueue`, `deliver`, `recordResult`, the backoff, the `failed` state, delivery mirroring, the `sweep` cron and the failed-row counter. Verify: fake-timer tests for a recovery and for exhaustion.
+- [x] 6.3 Implement `automation.recordEvent` and `recordWorkflowError` (redaction, tenant resolved from the loan). Verify: tests for created, duplicate, upgrade and redaction.
+- [x] 6.4 Implement the `http.ts` routes for overdue loans, automation events and workflow errors, with signature checks and the idempotency header check. Verify: httpAction tests for 401, 400 and 200 created or duplicate.
+- [x] 6.5 Implement `admin.listFailedAutomation` (tenant-scoped, or everything for platform admins) and `requeueOutbox`. Verify: tests for scoping and requeue.
 
 ## 7. Chat backend (agent: chat-backend)
 
