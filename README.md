@@ -170,6 +170,8 @@ Each OpenSpec capability maps to the test location that covers its scenarios. Te
 | loan-notifications | atomic event emit, recipients, minimal payload, signed delivery, mock and email channels, outcome write-back, duplicates | `tests/convex/integration/` (`loanEvents.test.ts`), n8n tests, `scripts/verify-integration.sh` |
 | overdue-reminders | daily run, overdue endpoint, one reminder per loan per day, idempotent write-back, failures recorded | `tests/convex/integration/`, `scripts/verify-integration.sh` |
 | automation-observability | retries with backoff, sweep, error workflow, redaction, admin failure view, per-loan activity | `tests/convex/integration/`, `tests/ui/admin/` |
+| visual-design (change `refine-design-and-onboarding`) | design tokens from `DESIGN.md`, Noto Sans, AA accent, shared shell and page headers, grouped admin nav | `tests/ui/` (shell and landing), `e2e/` (accessible names unchanged) |
+| onboarding-tour (change `refine-design-and-onboarding`) | first-run tour, admin-only step, completion stored per user, keyboard and screen-reader support, replay from help | `tests/convex/auth-roles/tour.test.ts`, `tests/ui/app/tour.test.tsx`, `e2e/onboarding.spec.ts` |
 | integration-security | HMAC signing, replay window, constant-time compare, per-direction secrets, idempotency key, no committed secrets, security headers | `tests/convex/integration/`, `tests/fixtures/hmac-vectors.json`, `n8n/lib/sign.js` tests, CI secret scan, `tests/ui/tenancy/` (headers) |
 
 Cross-cutting: counters equal a full recount after randomised operations (D18) in `tests/convex/dashboard/`; the isolation matrix calls every tenant-scoped function with foreign identifiers (D13) in `tests/convex/matrix/`.
@@ -179,3 +181,4 @@ Cross-cutting: counters equal a full recount after randomised operations (D18) i
 - [docs/SECURITY.md](docs/SECURITY.md): threat model, data minimisation, SOC 2 mapping with control-to-code pointers.
 - [docs/PRODUCTION.md](docs/PRODUCTION.md): what is required before real users, including the SOC 2 organisational controls that code cannot provide.
 - [docs/CONTRACTS.md](docs/CONTRACTS.md): frozen contracts and file ownership for the multi-agent build.
+- [DESIGN.md](DESIGN.md): the visual design system (tokens, type, components). Derived from the getdesign `airbnb` template (visual system only), with Noto Sans and an accent tuned for WCAG AA.

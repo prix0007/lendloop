@@ -27,6 +27,8 @@ export default defineSchema({
     platformAdmin: v.boolean(),
     lastTenantId: v.optional(v.id("tenants")),
     createdAt: v.number(),
+    /** Spec onboarding-tour: set when the first-run tour is finished or skipped. */
+    tourCompletedAt: v.optional(v.number()),
   })
     .index("by_clerkId", ["clerkId"])
     .index("by_email", ["email"])

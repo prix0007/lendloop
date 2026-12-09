@@ -77,6 +77,11 @@ export async function signedInContext(browser: Browser, role: Role): Promise<{ c
   const context = await browser.newContext();
   const page = await context.newPage();
   await signIn(page, role);
+  // First-run onboarding tour (spec onboarding-tour): skip it whenever it shows so it never blocks a
+  // flow under test. Skipping is recorded server-side, so this fires at most once per test user.
+  await page.addLocatorHandler(page.getByRole("button", { name: "Skip tour" }), async (skip) => {
+    await skip.click();
+  });
   return { context, page };
 }
 

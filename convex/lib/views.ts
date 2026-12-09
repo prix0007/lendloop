@@ -25,6 +25,8 @@ export const vMe = v.object({
   email: v.string(),
   platformAdmin: v.boolean(),
   lastTenantSlug: v.union(v.string(), v.null()),
+  /** Spec onboarding-tour: false until the first-run tour is finished or skipped. */
+  tourCompleted: v.boolean(),
 });
 
 export const vTenantContext = v.object({

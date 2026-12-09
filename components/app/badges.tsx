@@ -12,7 +12,7 @@ const LOAN_LABEL: Record<LoanStatus, string> = {
 
 export function LoanStatusBadge({ status, overdue = false }: { status: LoanStatus; overdue?: boolean }) {
   if (overdue) return <Badge variant="destructive">Overdue</Badge>;
-  const variant = status === "approved" ? "default" : status === "pending" ? "secondary" : "outline";
+  const variant = status === "approved" ? "accent" : status === "pending" ? "secondary" : "outline";
   return <Badge variant={variant}>{LOAN_LABEL[status]}</Badge>;
 }
 
@@ -24,8 +24,8 @@ export function AvailabilityBadge({ availability, until }: { availability: Avail
 
 export function TrustedLenderBadge() {
   return (
-    <Badge variant="default" aria-label="Trusted Lender">
-      ★ Trusted Lender
+    <Badge variant="accent" aria-label="Trusted Lender">
+      <span aria-hidden>★</span> Trusted Lender
     </Badge>
   );
 }

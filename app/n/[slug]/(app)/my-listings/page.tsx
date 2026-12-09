@@ -1,10 +1,11 @@
+import { PageHeader } from "@/components/app/page-header";
 import { MyListings } from "@/components/lending/my-listings";
 
 /** Owner: ui-lending (task 11.2). */
 export default function MyListingsPage() {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">My listings</h1>
+    <div className="flex flex-col gap-6">
+      <PageHeader title="My listings" description="The tools you lend. Edit, pause or remove them at any time." />
       <MyListings />
     </div>
   );

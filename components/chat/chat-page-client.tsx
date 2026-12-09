@@ -26,8 +26,11 @@ export function ChatPageClient() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Chat</h1>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl leading-tight font-semibold tracking-tight">Chat</h1>
+          <p className="text-sm text-muted-foreground">Loan threads, the neighbourhood channel and direct messages.</p>
+        </div>
         {isAdmin ? (
           <div className="flex gap-1" role="group" aria-label="Chat sections">
             <Button

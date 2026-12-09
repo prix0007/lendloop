@@ -81,6 +81,7 @@ export const POLICY: Record<string, Tier> = {
   "tools:remove": "member",
   "tools:update": "member",
 
+  "users:completeTour": "identity",
   "users:ensure": "identity",
   "users:me": "optionalAuth",
 };

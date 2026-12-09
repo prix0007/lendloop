@@ -37,8 +37,9 @@ describe("landing page", () => {
   it("shows brand, tagline and sign-in for anonymous visitors", () => {
     useQuery.mockReturnValue([{ name: "Drill", category: "tools" }]);
     render(<LandingPage />);
-    expect(screen.getByRole("heading", { name: "LendLoop" })).toBeInTheDocument();
-    expect(screen.getByText("Borrow what you need. Lend what you don't.")).toBeInTheDocument();
+    expect(screen.getByText("LendLoop")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Borrow what you need. Lend what you don't." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "How it works" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in to lend or borrow" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open LendLoop" })).not.toBeInTheDocument();
     expect(screen.getByText("Drill")).toBeInTheDocument();

@@ -13,7 +13,7 @@ export function UnreadBadge({ tenantId }: { tenantId: Id<"tenants"> }) {
   const total = useQuery(api.chat.unreadTotal, { tenantId });
   if (!total || total <= 0) return null;
   return (
-    <Badge variant="destructive" aria-label={`${formatUnread(total)} unread messages`}>
+    <Badge variant="count" aria-label={`${formatUnread(total)} unread messages`}>
       {formatUnread(total)}
     </Badge>
   );

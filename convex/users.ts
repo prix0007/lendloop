@@ -6,6 +6,7 @@ import { internalMutation, mutation, query } from "./lib/functions";
 import { unauthenticated } from "./lib/errors";
 import { writeAudit } from "./lib/audit";
 import { withdrawMember } from "./lib/helpers";
+import { requireUser } from "./lib/auth";
 import { hasOtherActiveMembers, isLastActiveAdmin } from "./model/membership";
 import { keys } from "./lib/contracts";
 import { vMe } from "./lib/views";
@@ -104,6 +105,7 @@ export const me = query({
       email: user.email,
       platformAdmin: user.platformAdmin,
       lastTenantSlug,
+      tourCompleted: user.tourCompletedAt !== undefined,
     };
   },
 });
@@ -123,6 +125,22 @@ export const ensure = mutation({
     // A deleted account's still-valid token must not bring the user back.
     if (id === null) throw unauthenticated();
     return id;
+  },
+});
+
+/**
+ * Spec onboarding-tour: record that the caller finished or skipped the first-run tour.
+ * Idempotent: the first completion time is kept. Not audited (no security relevance, no personal data).
+ */
+export const completeTour = mutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    if (user.tourCompletedAt === undefined) {
+      await ctx.db.patch("users", user._id, { tourCompletedAt: Date.now() });
+    }
+    return null;
   },
 });
 
