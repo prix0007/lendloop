@@ -33,7 +33,43 @@ export async function signIn(page: Page, role: Role): Promise<void> {
   await page.getByRole("button", { name: /^continue$/i }).click();
   await page.getByLabel(/^password$/i).fill(creds.password);
   await page.getByRole("button", { name: /^continue$/i }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"), { timeout: 30_000 });
+  await completeDeviceVerification(page);
+  // Clerk redirects client-side; poll the URL rather than waiting for a "load" event that never comes.
+  await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
+}
+
+/**
+ * Clerk may ask a "new device" email code after the password (client trust). Test addresses
+ * (`+clerk_test@`) accept Clerk's fixed development code 424242, so no inbox is needed.
+ */
+const CLERK_TEST_OTP = "424242";
+async function completeDeviceVerification(page: Page): Promise<void> {
+  const otp = page.getByRole("textbox", { name: /enter verification code|verification code|digit 1/i }).first();
+  const left = await Promise.race([
+    otp.waitFor({ state: "visible", timeout: 10_000 }).then(() => "otp" as const),
+    expect(page).not.toHaveURL(/\/sign-in/, { timeout: 10_000 }).then(() => "done" as const),
+  ]).catch(() => "done" as const);
+  if (left !== "otp") return;
+  const onSignIn = () => new URL(page.url()).pathname.startsWith("/sign-in");
+  const cont = page.getByRole("button", { name: /^continue$/i });
+  const notSent = page.getByText(/need to send a verification code/i);
+  const resend = page.getByRole("button", { name: /resend/i });
+  for (let attempt = 0; attempt < 3 && onSignIn(); attempt++) {
+    // Clerk only accepts a code after one was "sent"; if it says none was, ask for one first.
+    if (attempt > 0 || (await notSent.isVisible().catch(() => false))) {
+      await expect(resend).toBeEnabled({ timeout: 35_000 }).catch(() => {});
+      if (!onSignIn()) return;
+      await resend.click({ timeout: 5_000 }).catch(() => {});
+      await page.waitForTimeout(1_000);
+    }
+    if (!onSignIn()) return;
+    await otp.click({ timeout: 5_000 }).catch(() => {});
+    await page.keyboard.press("ControlOrMeta+a").catch(() => {});
+    await page.keyboard.type(CLERK_TEST_OTP);
+    // Clerk usually submits on the 6th digit; click Continue only if we are still on the code screen.
+    if (onSignIn() && (await cont.isVisible().catch(() => false))) await cont.click({ timeout: 5_000 }).catch(() => {});
+    await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 8_000 }).catch(() => {});
+  }
 }
 
 /** A fresh, signed-in browser context for `role` (isolated cookies: use one per simulated person). */

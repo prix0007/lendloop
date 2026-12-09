@@ -16,7 +16,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never", outputFolder: "e2e/playwright-report" }]] : "list",
   outputDir: "e2e/test-results",
-  timeout: 60_000,
+  timeout: 180_000, // live suites sign in two Clerk users (may include a device-code step)
   expect: { timeout: 10_000 },
   use: {
     baseURL,

@@ -62,11 +62,11 @@
 
 ## 9. n8n workflows and local infra (agent: n8n)
 
-- [ ] 9.1 Write `docker-compose.yml` with **`n8nio/n8n:2.49.9`**, pinned Postgres and Mailpit tags, `N8N_ENCRYPTION_KEY`, the task-runner settings from design D19, execution retention, and secrets from `.env`. Verify: the containers are healthy, and a startup check workflow confirms the Code node can `require('crypto')` and read both secrets (otherwise apply the D19 fallback).
+- [x] 9.1 Write `docker-compose.yml` with **`n8nio/n8n:2.49.9`**, pinned Postgres and Mailpit tags, `N8N_ENCRYPTION_KEY`, the task-runner settings from design D19, execution retention, and secrets from `.env`. Verify: the containers are healthy, and a startup check workflow confirms the Code node can `require('crypto')` and read both secrets (otherwise apply the D19 fallback).
 - [x] 9.2 Write `n8n/lib/sign.js` and its unit test against the shared vectors. Verify: its output matches `lib/hmac.ts`.
-- [ ] 9.3 Build `request-notification.json` (verify → 202 → Switch → compose with the neighbourhood name → mock or SMTP → write-back `notify:<eventId>`, with retries and `errorWorkflow`). Verify: a signed curl gets 202 plus a log entry, and an unsigned curl gets 401.
-- [ ] 9.4 Build `overdue-reminders.json` (09:00 UTC plus manual trigger → signed GET → send → write-back `reminder:<loanId>:<date>`). Verify: running it twice on the same day records one reminder.
-- [ ] 9.5 Build `error-handler.json` (Error Trigger → redact → signed POST). Verify: a forced failure creates exactly one record.
+- [x] 9.3 Build `request-notification.json` (verify → 202 → Switch → compose with the neighbourhood name → mock or SMTP → write-back `notify:<eventId>`, with retries and `errorWorkflow`). Verify: a signed curl gets 202 plus a log entry, and an unsigned curl gets 401.
+- [x] 9.4 Build `overdue-reminders.json` (09:00 UTC plus manual trigger → signed GET → send → write-back `reminder:<loanId>:<date>`). Verify: running it twice on the same day records one reminder.
+- [x] 9.5 Build `error-handler.json` (Error Trigger → redact → signed POST). Verify: a forced failure creates exactly one record.
 - [x] 9.6 Add the CI snippet-diff check and a gitleaks scan of `n8n/workflows/`. Verify: both pass.
 
 ## 10. Public, tenancy and onboarding UI (agent: ui-public-tenancy)
@@ -99,12 +99,12 @@
 
 - [x] 14.1 Build the RBAC matrix plus a **tenant-isolation matrix** generated from `api`, which calls every tenant-scoped function with identifiers from a foreign tenant. Verify: it runs green on the merged backend in Group 16.
 - [x] 14.2 Write the idempotent dev-only seed script: 2 neighbourhoods, a platform admin, tenant admins, members, tools, loans in every status (including overdue), and chat data. Verify: running it twice changes nothing.
-- [ ] 14.3 Write the Playwright suites: the lending flow, the join flow by invite, role changes taking effect live, and **two-browser live chat** (message within 2 seconds, unread badge). Verify: they pass locally.
-- [ ] 14.4 Write `scripts/verify-integration.sh` (signed and unsigned calls to every route, a double reminder run). Verify: it exits 0.
+- [x] 14.3 Write the Playwright suites: the lending flow, the join flow by invite, role changes taking effect live, and **two-browser live chat** (message within 2 seconds, unread badge). Verify: they pass locally.
+- [x] 14.4 Write `scripts/verify-integration.sh` (signed and unsigned calls to every route, a double reminder run). Verify: it exits 0.
 
 ## 15. Documentation (agent: docs)
 
-- [ ] 15.1 Write the README: overview, architecture diagram (web ↔ Convex ↔ n8n, tenancy model), local setup (including platform bootstrap → first neighbourhood → invite), env var table, the pinned versions, and an acceptance checklist mapping each spec requirement to its test. Verify: a fresh-clone dry run.
+- [x] 15.1 Write the README: overview, architecture diagram (web ↔ Convex ↔ n8n, tenancy model), local setup (including platform bootstrap → first neighbourhood → invite), env var table, the pinned versions, and an acceptance checklist mapping each spec requirement to its test. Verify: a fresh-clone dry run.
 - [x] 15.2 Write `docs/SECURITY.md` (threat model, data minimisation and SOC 2 mapping from design D20–D22). Verify: every control points to a file or test.
 - [ ] 15.3 Write `docs/PRODUCTION.md`: secret manager and rotation, n8n queue mode and the upgrade policy for the pinned version, dedupe, monitoring, backups and retention (including chat retention), per-user timezones, admin SSO and MFA, the SOC 2 organisational controls, and pen-testing. Verify: owner review.
 
@@ -112,14 +112,14 @@
 
 - [x] 16.1 Merge in the order 2→3→6→4→5→7→8→10→11→12→13→9→14→15, running typecheck, lint and vitest after each merge. Verify: green after every merge.
 - [x] 16.2 Do a consistency pass: every exported function starts with a D2 helper (checked with grep), every tenant-scoped query uses a `tenantId`-prefixed index, error shapes are uniform, no stubs remain, payloads match the contracts, and the docs match the code. Verify: a checklist recorded in the PR description.
-- [ ] 16.3 Bring up the full stack and run the RBAC and isolation matrices, `verify-integration.sh` and Playwright. Verify: all pass, and an n8n execution and a Mailpit email can be seen.
-- [ ] 16.4 Run the failure drills: an n8n outage (retries, then `failed`, then requeue), a broken node (the error workflow records it), and a demoted admin losing access live. Verify: each outcome can be seen in the app.
+- [x] 16.3 Bring up the full stack and run the RBAC and isolation matrices, `verify-integration.sh` and Playwright. Verify: all pass, and an n8n execution and a Mailpit email can be seen.
+- [x] 16.4 Run the failure drills: an n8n outage (retries, then `failed`, then requeue), a broken node (the error workflow records it), and a demoted admin losing access live. Verify: each outcome can be seen in the app.
 
 ## 17. Review and hardening (Wave 3)
 
 - [x] 17.1 Run the parallel reviews: `ecc:security-reviewer`, `ecc:typescript-reviewer`, and a spec-coverage auditor that maps every requirement and scenario to a test. Verify: the findings are collected.
 - [x] 17.2 Opus adversarially verifies each CRITICAL or HIGH finding; parallel Sonnet fix agents address the confirmed ones. Verify: none remain open, and every gate is green.
-- [ ] 17.3 Run the final gate: `openspec validate add-lendloop-mvp --strict`, all tests, the integration script and e2e. Verify: everything passes, and the README checklist is complete.
+- [x] 17.3 Run the final gate: `openspec validate add-lendloop-mvp --strict`, all tests, the integration script and e2e. Verify: everything passes, and the README checklist is complete.
 
 ## Workflow follow-up
 

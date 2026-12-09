@@ -17,8 +17,10 @@ async function setRole(adminPage: Page, action: RegExp) {
   const row = adminPage.getByRole("row").filter({ hasText: LENDER_NAME }).first();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: action }).click();
-  const confirm = adminPage.getByRole("button", { name: /confirm|yes/i }).last();
-  if (await confirm.isVisible().catch(() => false)) await confirm.click();
+  // Role changes go through a confirm dialog whose button repeats the verb ("Promote" / "Demote").
+  const dialog = adminPage.getByRole("alertdialog").or(adminPage.getByRole("dialog")).first();
+  await dialog.getByRole("button", { name: /^(promote|demote|confirm)$/i }).click();
+  await expect(dialog).toBeHidden();
 }
 
 test.describe("roles take effect live", () => {
@@ -33,12 +35,12 @@ test.describe("roles take effect live", () => {
       await expect(member.page.getByRole("button", { name: /remove|promote|approve/i })).toHaveCount(0);
 
       // Promote: the already-open member page gains admin data without a reload.
-      await setRole(admin.page, /promote|make admin/i);
+      await setRole(admin.page, new RegExp(`^promote ${LENDER_NAME}$`, "i"));
       await expect(member.page.getByRole("row").first()).toBeVisible({ timeout: 10_000 });
       await expect(member.page.getByRole("button", { name: /demote|remove/i }).first()).toBeVisible({ timeout: 10_000 });
 
       // Demote: access disappears live, again without a reload.
-      await setRole(admin.page, /demote|make member/i);
+      await setRole(admin.page, new RegExp(`^demote ${LENDER_NAME}$`, "i"));
       await expect(member.page.getByRole("button", { name: /demote|remove|promote/i })).toHaveCount(0, { timeout: 10_000 });
     } finally {
       await admin.context.close();

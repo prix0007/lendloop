@@ -33,10 +33,11 @@ test.describe("lending flow", () => {
       // Borrower finds it live (no reload) and requests it.
       await borrower.page.goto(`${base}/tools`);
       await expect(borrower.page.getByText(toolName)).toBeVisible();
-      await borrower.page.getByText(toolName).click();
-      await borrower.page.getByLabel(/start/i).fill(isoDay(2));
-      await borrower.page.getByLabel(/end/i).fill(isoDay(4));
-      await borrower.page.getByRole("button", { name: /request/i }).click();
+      await borrower.page.getByRole("button", { name: `Request ${toolName}` }).click();
+      await borrower.page.getByLabel(/start date/i).fill(isoDay(2));
+      await borrower.page.getByLabel(/end date/i).fill(isoDay(4));
+      await borrower.page.getByRole("button", { name: /send request/i }).click();
+      await expect(borrower.page.getByRole("dialog")).toBeHidden();
       await borrower.page.goto(`${base}/my-requests`);
       await expect(borrower.page.getByText(toolName)).toBeVisible();
       await expect(borrower.page.getByText(/pending/i).first()).toBeVisible();
@@ -45,17 +46,18 @@ test.describe("lending flow", () => {
       await lender.page.goto(`${base}/incoming`);
       const incoming = lender.page.getByRole("listitem").filter({ hasText: toolName }).first();
       await expect(incoming).toBeVisible();
-      await incoming.getByRole("button", { name: /approve/i }).click();
-      await expect(incoming.getByText(/approved/i)).toBeVisible();
+      await lender.page.getByRole("button", { name: `Approve request for ${toolName}` }).click();
+      await expect(lender.page.getByRole("button", { name: `Mark ${toolName} returned` })).toBeVisible();
 
       // Borrower sees the decision without reloading.
-      await expect(borrower.page.getByText(/approved/i).first()).toBeVisible();
+      await expect(
+        borrower.page.getByRole("listitem").filter({ hasText: toolName }).filter({ hasText: /approved/i }).first(),
+      ).toBeVisible();
 
       // Lender marks it returned (destructive-style actions use a confirm dialog).
-      await incoming.getByRole("button", { name: /returned/i }).click();
-      const confirm = lender.page.getByRole("button", { name: /confirm|yes|mark returned/i }).last();
-      if (await confirm.isVisible().catch(() => false)) await confirm.click();
-      await expect(lender.page.getByText(/returned/i).first()).toBeVisible();
+      await lender.page.getByRole("button", { name: `Mark ${toolName} returned` }).click();
+      const closed = lender.page.getByRole("region", { name: /closed/i });
+      await expect(closed.getByRole("listitem").filter({ hasText: toolName }).first()).toBeVisible();
     } finally {
       await lender.context.close();
       await borrower.context.close();

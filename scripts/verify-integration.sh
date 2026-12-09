@@ -47,6 +47,8 @@ request() {
   if [ -n "$ts" ]; then args+=(-H "X-LendLoop-Timestamp: $ts"); fi
   if [ -n "$sig" ]; then args+=(-H "X-LendLoop-Signature: $sig"); fi
   if [ "$method" = "POST" ]; then args+=(-H 'Content-Type: application/json' --data-binary "$body"); fi
+  # Write-backs must repeat the body's idempotency key in X-Idempotency-Key (contracts HEADERS), as n8n does.
+  if [[ "$body" =~ \"idempotencyKey\":\"([^\"]*)\" ]]; then args+=(-H "X-Idempotency-Key: ${BASH_REMATCH[1]}"); fi
   curl "${args[@]}" || true
 }
 

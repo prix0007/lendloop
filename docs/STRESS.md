@@ -93,3 +93,12 @@ Observation: the write path (about 400-420 req/s on this machine) is roughly 2.5
 - Dashboard and list reads stay within Convex limits at 10x the expected tenant size, except D2 (A1.1, A1.2).
 - Outbox backoff, `failed` state, failed counter, requeue recovery (A1.2, CC7.2, CC7.4).
 - Per-user rate limits saturate exactly and are isolated per user, except the invalid-token gap D1 (CC6.1).
+
+## Failure drills (task 16.4), run 2026-12-09 on the local stack
+
+| Drill | What was done | Observed |
+|---|---|---|
+| n8n outage | `docker stop` n8n, then a borrower request (enqueues a `loan.requested` outbox row) | Attempt 1 and attempt 2 recorded `network error`; the row stayed `pending` with the 1 min, then 5 min backoff. After n8n was restarted, attempt 3 delivered automatically and the email ("New request for your Stand mixer") arrived in Mailpit. |
+| Retries exhausted, then requeue | Not waited out live (the full backoff is about 9.5 h, and `deliver` refuses early runs by design) | Covered by `tests/stress/outbox-outage.test.ts` (full schedule → `failed`, nothing lost), `tests/convex/integration/admin.test.ts` (requeue resets, delivers and audits) and `tests/ui/admin/admin-pages.test.tsx` (the failure appears in the admin view and can be re-queued). |
+| Broken node | A notification for an unknown loan forced the write-back node to fail | The error workflow recorded exactly one `n8n-error` row, which shows on the admin failures panel. |
+| Demoted admin | `e2e/roles-live.spec.ts`: promote, then demote, while the member's page stays open | Admin data appears and then disappears without a reload. |
