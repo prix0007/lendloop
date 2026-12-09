@@ -76,9 +76,9 @@
   "group": "9. n8n workflows & infra",
   "owner": "n8n",
   "wave": "Wave 1",
-  "done": 2,
+  "done": 6,
   "total": 6,
-  "status": "Blocked: needs Docker/Clerk"
+  "status": "Done"
  },
  {
   "order": 10,
@@ -121,35 +121,35 @@
   "group": "14. Test harness & e2e",
   "owner": "e2e-harness",
   "wave": "Wave 1",
-  "done": 2,
+  "done": 4,
   "total": 4,
-  "status": "Blocked: needs Docker/Clerk"
+  "status": "Done"
  },
  {
   "order": 15,
   "group": "15. Documentation",
   "owner": "docs",
   "wave": "Wave 1",
-  "done": 1,
+  "done": 2,
   "total": 3,
-  "status": "Needs owner"
+  "status": "Awaiting owner review"
  },
  {
   "order": 16,
   "group": "16. Integration & consistency",
   "owner": "Opus",
   "wave": "Wave 2",
-  "done": 2,
+  "done": 4,
   "total": 4,
-  "status": "Blocked: needs Docker/Clerk"
+  "status": "Done"
  },
  {
   "order": 17,
   "group": "17. Review & hardening",
   "owner": "Opus + reviewers",
   "wave": "Wave 3",
-  "done": 2,
+  "done": 3,
   "total": 3,
-  "status": "Blocked: needs Docker/Clerk"
+  "status": "Done"
  }
 ]
