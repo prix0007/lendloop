@@ -4,6 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { ConvexClientProvider } from "@/components/providers/convex-client-provider";
 import { EnsureUser } from "@/components/providers/ensure-user";
 import { Toaster } from "@/components/ui/sonner";
+import { DevCredit } from "@/components/app/dev-credit";
 import { Suspense } from "react";
 import "./globals.css";
 
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "LendLoop",
+  applicationName: "LendLoop",
   description: "Borrow what you need. Lend what you don't.",
 };
 
@@ -37,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </ConvexClientProvider>
           </ClerkProvider>
         </Suspense>
+        <DevCredit />
       </body>
     </html>
   );
