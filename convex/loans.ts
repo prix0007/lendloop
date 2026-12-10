@@ -204,6 +204,25 @@ export const listIncoming = query({
   },
 });
 
+/** Cap for the nav cue: anything past 99 renders as "99+", so reading 100 rows is enough. */
+const INCOMING_PENDING_COUNT_MAX = 100;
+
+/** Pending requests on the caller's tools (nav cue). Capped at 100; the UI shows "99+" above 99. */
+export const incomingPendingCount = query({
+  args: { tenantId: v.id("tenants") },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const viewer = await requireMember(ctx, args.tenantId);
+    const pending = await ctx.db
+      .query("loans")
+      .withIndex("by_tenant_owner_status", (q) =>
+        q.eq("tenantId", args.tenantId).eq("ownerId", viewer.user._id).eq("status", "pending"),
+      )
+      .take(INCOMING_PENDING_COUNT_MAX);
+    return pending.length;
+  },
+});
+
 const ACTIVITY_MAX = 20;
 
 /** Owner, borrower or tenant/platform admin; newest first, ≤20. */

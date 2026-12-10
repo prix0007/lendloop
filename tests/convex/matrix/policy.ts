@@ -45,6 +45,7 @@ export const POLICY: Record<string, Tier> = {
   "loans:approve": "member",
   "loans:cancel": "member",
   "loans:decline": "member",
+  "loans:incomingPendingCount": "member",
   "loans:listIncoming": "member",
   "loans:listMyRequests": "member",
   "loans:markReturned": "member",

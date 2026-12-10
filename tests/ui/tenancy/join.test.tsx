@@ -30,7 +30,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { JoinPageContent } from "@/components/tenancy/join-page-content";
+import { JoinPageContent, parseInviteToken } from "@/components/tenancy/join-page-content";
 import { RedeemInvite } from "@/components/tenancy/redeem-invite";
 import { NeighbourhoodSwitcher } from "@/components/tenancy/neighbourhood-switcher";
 
@@ -94,7 +94,34 @@ describe("JoinPageContent", () => {
     useQuery.mockReturnValue([]);
     render(<JoinPageContent />);
     expect(screen.getByRole("heading", { name: "Join a neighbourhood" })).toBeInTheDocument();
-    expect(screen.getByText(/invite link/)).toBeInTheDocument();
+    expect(screen.getByText(/open the invite link a neighbourhood admin shared/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Have an invite link?")).toBeInTheDocument();
+  });
+
+  it("accepts a pasted invite link or a bare token and rejects anything else", () => {
+    expect(parseInviteToken("http://localhost:3000/join/abc_DEF-123")).toBe("abc_DEF-123");
+    expect(parseInviteToken("  abc_DEF-123  ")).toBe("abc_DEF-123");
+    expect(parseInviteToken("https://x.test/join/tok?utm=1")).toBe("tok");
+    expect(parseInviteToken("")).toBeNull();
+    expect(parseInviteToken("not a token!")).toBeNull();
+  });
+
+  it("opens the invite page from a pasted link", async () => {
+    useQuery.mockReturnValue([]);
+    render(<JoinPageContent />);
+    const input = screen.getByLabelText("Have an invite link?");
+    fireEvent.change(input, { target: { value: "http://localhost:3000/join/tok123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(push).toHaveBeenCalledWith("/join/tok123");
+  });
+
+  it("explains a bad paste without navigating", () => {
+    useQuery.mockReturnValue([]);
+    render(<JoinPageContent />);
+    fireEvent.change(screen.getByLabelText("Have an invite link?"), { target: { value: "hello there" } });
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("doesn't look like an invite link");
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("lists active and pending memberships", () => {

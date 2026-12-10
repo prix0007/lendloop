@@ -13,6 +13,7 @@ import { ErrorState, LoadingList } from "./states";
 import { TenantProvider } from "./tenant-context";
 import { NeighbourhoodSwitcher } from "@/components/tenancy/neighbourhood-switcher";
 import { UnreadBadge } from "@/components/chat/unread-badge";
+import { IncomingBadge } from "@/components/lending/incoming-badge";
 import { OversightRecorder } from "./oversight-recorder";
 import { TourProvider } from "@/components/onboarding/tour";
 import {
@@ -52,7 +53,13 @@ export function TenantGate({ slug, children }: { slug: string; children: ReactNo
     { href: `${base}/tools`, label: "Tools", icon: Wrench, tourId: "nav-tools" },
     { href: `${base}/my-listings`, label: "My listings", icon: Hammer, tourId: "nav-my-listings" },
     { href: `${base}/my-requests`, label: "My requests", icon: Send, tourId: "nav-my-requests" },
-    { href: `${base}/incoming`, label: "Incoming", icon: Inbox, tourId: "nav-incoming" },
+    {
+      href: `${base}/incoming`,
+      label: "Incoming",
+      icon: Inbox,
+      tourId: "nav-incoming",
+      badge: <IncomingBadge tenantId={tenant._id} />,
+    },
     {
       href: `${base}/chat`,
       label: "Chat",

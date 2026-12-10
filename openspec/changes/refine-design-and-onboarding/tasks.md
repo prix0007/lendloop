@@ -14,5 +14,9 @@
 - [x] 3.2 `components/onboarding/tour.tsx`: auto-start on first visit, steps by role, highlight, keyboard and screen-reader support, replay from help. Verify: UI tests pass.
 - [x] 3.3 e2e: the sign-in helper dismisses a first-run tour; new `onboarding.spec.ts` replays the tour and steps through it. Verify: the full Playwright suite passes.
 
+## 5. Follow-up refinements
+- [x] 5.1 Incoming nav cue: `loans:incomingPendingCount` (member, index `by_tenant_owner_status`, capped at 100), shared `CountBadge` with "99+", convex and UI tests. Verify: tests pass.
+- [x] 5.2 Join page redesign (branded shell, invite-link paste, how-it-works) and a public neighbourhood page with a way in. Verify: UI tests pass and screenshots reviewed.
+
 ## 4. Gate
 - [x] 4.1 `openspec validate --strict`, the gate (`typecheck`, `lint`, `check:contracts`, `test`), Playwright, before and after screenshots. Verify: all pass.

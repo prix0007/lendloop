@@ -7,7 +7,7 @@ const auth = { isLoaded: true, isSignedIn: false };
 vi.mock("convex/react", () => ({ useQuery: (...a: unknown[]) => useQuery(...a) }));
 vi.mock("@/convex/_generated/api", () => ({
   api: {
-    tenants: { listPublicTools: "listPublicTools", publicCatalog: "publicCatalog" },
+    tenants: { listPublicTools: "listPublicTools", publicCatalog: "publicCatalog", myMemberships: "myMemberships" },
     users: { me: "me" },
   },
 }));
@@ -87,6 +87,28 @@ describe("public catalog page", () => {
     expect(screen.getByRole("heading", { name: "Oak Street" })).toBeInTheDocument();
     expect(screen.getByText("Ladder")).toBeInTheDocument();
     expect(useQuery).toHaveBeenCalledWith("publicCatalog", { slug: "oak-street" });
+  });
+
+  it("offers sign-in to visitors and an Open link to members", () => {
+    useQuery.mockReturnValue({ name: "Oak Street", tools: [] });
+    const a = render(<PublicCatalog slug="oak-street" />);
+    expect(screen.getByRole("button", { name: "Sign in to borrow" })).toBeInTheDocument();
+    a.unmount();
+    auth.isSignedIn = true;
+    useQuery.mockImplementation((ref: string) =>
+      ref === "myMemberships"
+        ? [{ tenantId: "t", slug: "oak-street", name: "Oak Street", role: "member", status: "active", trustedLender: false }]
+        : { name: "Oak Street", tools: [] },
+    );
+    render(<PublicCatalog slug="oak-street" />);
+    expect(screen.getByRole("link", { name: "Open Oak Street" })).toHaveAttribute("href", "/n/oak-street/tools");
+  });
+
+  it("points signed-in non-members to the join page", () => {
+    auth.isSignedIn = true;
+    useQuery.mockImplementation((ref: string) => (ref === "myMemberships" ? [] : { name: "Oak Street", tools: [] }));
+    render(<PublicCatalog slug="oak-street" />);
+    expect(screen.getByRole("link", { name: "Join with an invite" })).toHaveAttribute("href", "/join");
   });
 
   it("renders the same not-found page for private and unknown slugs (null)", () => {

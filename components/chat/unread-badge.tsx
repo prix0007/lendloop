@@ -5,9 +5,9 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 
-export function formatUnread(n: number): string {
-  return n > 99 ? "99+" : String(n);
-}
+import { formatCount } from "@/components/app/count-badge";
+
+export const formatUnread = formatCount;
 
 export function UnreadBadge({ tenantId }: { tenantId: Id<"tenants"> }) {
   const total = useQuery(api.chat.unreadTotal, { tenantId });

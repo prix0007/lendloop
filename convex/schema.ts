@@ -122,6 +122,7 @@ export default defineSchema({
     .index("by_tenant_borrower", ["tenantId", "borrowerId"])
     .index("by_tenant_borrower_status", ["tenantId", "borrowerId", "status"])
     .index("by_tenant_owner", ["tenantId", "ownerId"])
+    .index("by_tenant_owner_status", ["tenantId", "ownerId", "status"])
     .index("by_tenant_status", ["tenantId", "status"])
     .index("by_tenant_created", ["tenantId", "createdAt"])
     // Cross-tenant overdue scan for the platform-level n8n job (design D8).

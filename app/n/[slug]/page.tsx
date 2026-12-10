@@ -1,11 +1,12 @@
 import { PublicCatalog } from "@/components/tenancy/public-catalog";
+import { JoinShell } from "@/components/tenancy/join-shell";
 
 /** Public catalog (task 10.1): api.tenants.publicCatalog({ slug }). */
 export default async function PublicNeighbourhoodPage({ params }: PageProps<"/n/[slug]">) {
   const { slug } = await params;
   return (
-    <main className="mx-auto w-full max-w-3xl p-8">
+    <JoinShell wide>
       <PublicCatalog slug={slug} />
-    </main>
+    </JoinShell>
   );
 }
