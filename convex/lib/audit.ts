@@ -11,7 +11,7 @@ export type AuditEntry = {
   actorId?: Id<"users">;
   /** dotted verb, e.g. "loan.approved", "member.role_changed", "chat.message_hidden" */
   action: string;
-  targetType: "tool" | "loan" | "membership" | "user" | "tenant" | "invite" | "message" | "outbox" | "conversation";
+  targetType: "tool" | "loan" | "membership" | "user" | "tenant" | "invite" | "message" | "outbox" | "conversation" | "tenantRequest";
   targetId: string;
   /** Small, non-sensitive context (old/new values). Never message bodies or emails. */
   metadata?: Record<string, unknown>;

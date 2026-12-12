@@ -59,6 +59,14 @@ export const vLoanEventType = v.union(
   v.literal("loan.cancelled"),
   v.literal("loan.returned"),
 );
+/** Neighbourhood request lifecycle: pending -> approved | rejected | withdrawn. */
+export const vTenantRequestStatus = v.union(
+  v.literal("pending"),
+  v.literal("approved"),
+  v.literal("rejected"),
+  v.literal("withdrawn"),
+);
+export type TenantRequestStatus = Infer<typeof vTenantRequestStatus>;
 /** Derived (never stored) availability shown in browse views. */
 export const vAvailability = v.union(v.literal("available"), v.literal("on_loan"), v.literal("overdue"));
 /** YYYY-MM-DD, UTC. Format is checked at runtime by lib/dates.ts `assertIsoDate`. */
@@ -80,6 +88,8 @@ export const LIMITS = {
   removalReason: { min: 1, max: 200 },
   tenantName: { min: 1, max: 80 },
   tenantSlug: { min: 3, max: 40, pattern: /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/ },
+  tenantRequestReason: { max: 300 },
+  tenantRequestDecisionReason: { max: 200 },
   message: { min: 1, max: 2000 },
   automationDetail: { max: 500 },
   loanMaxDays: 30,
@@ -99,4 +109,5 @@ export const RATE_LIMITS = {
   chatSend: { perUser: 30, periodMs: 60 * 1000 },
   inviteRedeem: { perUser: 10, periodMs: 60 * 60 * 1000 },
   toolCreate: { perUser: 20, periodMs: 60 * 60 * 1000 },
+  tenantRequest: { perUser: 3, periodMs: 24 * 60 * 60 * 1000 },
 } as const;

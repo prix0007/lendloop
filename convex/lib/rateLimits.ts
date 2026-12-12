@@ -16,4 +16,9 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
     period: RATE_LIMITS.inviteRedeem.periodMs,
   },
   toolCreate: { kind: "fixed window", rate: RATE_LIMITS.toolCreate.perUser, period: RATE_LIMITS.toolCreate.periodMs },
+  tenantRequest: {
+    kind: "fixed window",
+    rate: RATE_LIMITS.tenantRequest.perUser,
+    period: RATE_LIMITS.tenantRequest.periodMs,
+  },
 });

@@ -223,6 +223,20 @@ export const removeFromClerk = internalMutation({
 
     await scrubOutboxFor(ctx, user._id);
 
+    // Neighbourhood requests (spec neighbourhood-requests "Account deletion"): withdraw pending ones and
+    // drop the free-text reason everywhere. Approved rows keep their tenant link. Bounded by the
+    // per-user rate limit (3 per day); updates do not move rows within this index.
+    for await (const request of ctx.db
+      .query("tenantRequests")
+      .withIndex("by_requester_created", (q) => q.eq("requesterId", user._id))) {
+      if (request.status === "pending" || request.reason !== undefined) {
+        await ctx.db.patch("tenantRequests", request._id, {
+          reason: undefined,
+          ...(request.status === "pending" ? { status: "withdrawn" as const, decidedAt: Date.now() } : {}),
+        });
+      }
+    }
+
     await writeAudit(ctx, {
       action: "user.deleted",
       targetType: "user",

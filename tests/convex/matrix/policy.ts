@@ -60,6 +60,14 @@ export const POLICY: Record<string, Tier> = {
   "members:setRole": "tenantAdmin",
   "members:setTrustedLender": "tenantAdmin",
 
+  "tenantRequests:approve": "platform",
+  "tenantRequests:listMine": "identity",
+  "tenantRequests:listPending": "platform",
+  "tenantRequests:pendingCount": "platform",
+  "tenantRequests:reject": "platform",
+  "tenantRequests:submit": "identity",
+  "tenantRequests:withdraw": "identity",
+
   "platform:assignTenantAdmin": "platform",
   "platform:listTenants": "platform",
   "platform:recordOversight": "platform",

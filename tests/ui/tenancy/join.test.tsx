@@ -18,6 +18,7 @@ vi.mock("@/convex/_generated/api", () => ({
     tenants: { myMemberships: "myMemberships", setActiveTenant: "setActiveTenant" },
     invites: { redeem: "redeem" },
     members: { leave: "leave" },
+    tenantRequests: { listMine: "listMine", submit: "submit", withdraw: "withdraw" },
   },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push }) }));
@@ -125,10 +126,11 @@ describe("JoinPageContent", () => {
   });
 
   it("lists active and pending memberships", () => {
-    useQuery.mockReturnValue([
+    const list = [
       { tenantId: "a", slug: "a-slug", name: "Alpha", role: "member", status: "active", trustedLender: false },
       { tenantId: "b", slug: "b-slug", name: "Beta", role: "member", status: "pending", trustedLender: false },
-    ]);
+    ];
+    useQuery.mockImplementation((ref: string) => (ref === "listMine" ? [] : list));
     render(<JoinPageContent />);
     expect(screen.getByRole("link", { name: "Alpha" })).toHaveAttribute("href", "/n/a-slug/tools");
     expect(screen.getByText("Beta")).toBeInTheDocument();

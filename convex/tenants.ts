@@ -3,29 +3,16 @@ import { v } from "convex/values";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./lib/functions";
-import { conflict, invalidInput, notFound } from "./lib/errors";
+import { notFound } from "./lib/errors";
 import { vMyMembership, vPublicTool, vTenantContext, type PublicTool } from "./lib/views";
 import { requireMember, requirePlatformAdmin, requireUser } from "./lib/auth";
 import { writeAudit } from "./lib/audit";
-import { ensureChannel } from "./lib/helpers";
 import { LIMITS } from "./lib/validators";
 import { todayUtc } from "./lib/dates";
+import { createTenantRecord, isValidTenantSlug, normalizeTenantName, normalizeTenantSlug } from "./model/tenantCreation";
 
-function normalizeName(raw: string): string {
-  const name = raw.trim();
-  if (name.length < LIMITS.tenantName.min || name.length > LIMITS.tenantName.max) {
-    throw invalidInput("name", `Name must be ${LIMITS.tenantName.min}-${LIMITS.tenantName.max} characters`);
-  }
-  return name;
-}
-
-function isValidSlug(slug: string): boolean {
-  return (
-    slug.length >= LIMITS.tenantSlug.min &&
-    slug.length <= LIMITS.tenantSlug.max &&
-    LIMITS.tenantSlug.pattern.test(slug)
-  );
-}
+const normalizeName = normalizeTenantName;
+const isValidSlug = isValidTenantSlug;
 
 /** A tool is public when active, not deleted and not lent out today (approved, unreturned, started). */
 async function isAvailableToday(ctx: QueryCtx, tool: Doc<"tools">, today: string): Promise<boolean> {
@@ -193,31 +180,9 @@ export const create = mutation({
   returns: v.id("tenants"),
   handler: async (ctx, args) => {
     const admin = await requirePlatformAdmin(ctx);
-    const slug = args.slug.trim();
-    if (!isValidSlug(slug)) {
-      throw invalidInput(
-        "slug",
-        `Slug must be ${LIMITS.tenantSlug.min}-${LIMITS.tenantSlug.max} characters: lowercase letters, digits and hyphens`,
-      );
-    }
+    const slug = normalizeTenantSlug(args.slug);
     const name = normalizeName(args.name);
-    const existing = await ctx.db
-      .query("tenants")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .first();
-    if (existing) throw conflict("That slug is already in use");
-    const publicCatalog = args.publicCatalog ?? true;
-    const tenantId = await ctx.db.insert("tenants", { slug, name, publicCatalog, createdAt: Date.now() });
-    await ensureChannel(ctx, tenantId);
-    await writeAudit(ctx, {
-      tenantId,
-      actorId: admin._id,
-      action: "tenant.created",
-      targetType: "tenant",
-      targetId: tenantId,
-      metadata: { slug, publicCatalog },
-    });
-    return tenantId;
+    return await createTenantRecord(ctx, { slug, name, publicCatalog: args.publicCatalog ?? true, actorId: admin._id });
   },
 });
 

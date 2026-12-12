@@ -16,6 +16,7 @@ import {
   vLoanStatus,
   vMembershipStatus,
   vOutboxStatus,
+  vTenantRequestStatus,
   vTenantRole,
 } from "./lib/validators";
 
@@ -55,6 +56,24 @@ export default defineSchema({
   })
     .index("by_slug", ["slug"])
     .index("by_publicCatalog", ["publicCatalog"]),
+
+  /** Neighbourhood requests (change add-neighbourhood-requests). A tenant exists only after approval. */
+  tenantRequests: defineTable({
+    requesterId: v.id("users"),
+    name: v.string(),
+    slug: v.string(),
+    reason: v.optional(v.string()),
+    status: vTenantRequestStatus,
+    createdAt: v.number(),
+    decidedAt: v.optional(v.number()),
+    decidedBy: v.optional(v.id("users")),
+    decisionReason: v.optional(v.string()),
+    tenantId: v.optional(v.id("tenants")),
+  })
+    .index("by_status_created", ["status", "createdAt"])
+    .index("by_requester_status", ["requesterId", "status"])
+    .index("by_requester_created", ["requesterId", "createdAt"])
+    .index("by_slug_status", ["slug", "status"]),
 
   memberships: defineTable({
     tenantId: v.id("tenants"),

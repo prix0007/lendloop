@@ -31,6 +31,8 @@ export type Refs = {
   memberships: Id<"memberships">;
   invites: Id<"invites">;
   outbox: Id<"outbox">;
+  /** A pending neighbourhood request by the scope's non-caller member (not tenant-scoped). */
+  tenantRequests: Id<"tenantRequests">;
 };
 
 export type World = {
@@ -180,6 +182,11 @@ export async function buildWorld(t: T): Promise<World> {
     const outboxA = await mkOutbox(tenantA, loanA, "evt_a");
     const outboxB = await mkOutbox(tenantB, loanB, "evt_b");
 
+    const mkRequest = (requesterId: Id<"users">, slug: string) =>
+      ctx.db.insert("tenantRequests", { requesterId, name: `Req ${slug}`, slug, status: "pending", createdAt: now });
+    const requestA = await mkRequest(userIds.aMember2, "req-a");
+    const requestB = await mkRequest(userIds.bMember, "req-b");
+
     return {
       actors,
       userIds,
@@ -194,6 +201,7 @@ export async function buildWorld(t: T): Promise<World> {
           memberships: mA.aMember2,
           invites: inviteA,
           outbox: outboxA,
+          tenantRequests: requestA,
         },
         B: {
           tenants: tenantB,
@@ -205,6 +213,7 @@ export async function buildWorld(t: T): Promise<World> {
           memberships: mB.bMember,
           invites: inviteB,
           outbox: outboxB,
+          tenantRequests: requestB,
         },
       },
     };

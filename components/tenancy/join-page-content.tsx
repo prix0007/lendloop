@@ -10,6 +10,7 @@ import { LoadingList } from "@/components/app/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StartNeighbourhood } from "./start-neighbourhood";
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{1,256}$/;
 
@@ -149,6 +150,8 @@ export function JoinPageContent() {
       <section aria-label="Join with an invite" className="rounded-lg border bg-background p-5 shadow-card">
         <InviteForm />
       </section>
+
+      {isAuthenticated ? <StartNeighbourhood /> : null}
 
       <section aria-labelledby="how-join" className="flex flex-col gap-3">
         <h2 id="how-join" className="text-sm font-semibold text-muted-foreground">

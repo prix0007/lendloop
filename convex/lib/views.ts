@@ -14,6 +14,7 @@ import {
   vConversationKind,
   vLoanStatus,
   vMembershipStatus,
+  vTenantRequestStatus,
   vTenantRole,
 } from "./validators";
 
@@ -46,6 +47,30 @@ export const vMyMembership = v.object({
   role: vTenantRole,
   status: vMembershipStatus,
   trustedLender: v.boolean(),
+});
+
+/** A user's own neighbourhood request (change add-neighbourhood-requests). */
+export const vMyTenantRequest = v.object({
+  _id: v.id("tenantRequests"),
+  name: v.string(),
+  slug: v.string(),
+  status: vTenantRequestStatus,
+  createdAt: v.number(),
+  decidedAt: v.optional(v.number()),
+  decisionReason: v.optional(v.string()),
+  /** Set once approved, so the requester can open it. */
+  tenantSlug: v.optional(v.string()),
+});
+
+/** Platform-admin review row: request fields plus the requester's first name and email (design R6). */
+export const vPendingTenantRequest = v.object({
+  _id: v.id("tenantRequests"),
+  name: v.string(),
+  slug: v.string(),
+  reason: v.optional(v.string()),
+  createdAt: v.number(),
+  requesterFirstName: v.string(),
+  requesterEmail: v.string(),
 });
 
 export const vToolCard = v.object({
@@ -279,6 +304,8 @@ export type DirectoryEntry = Infer<typeof vDirectoryEntry>;
 export type InviteRow = Infer<typeof vInviteRow>;
 export type PlatformTenantRow = Infer<typeof vPlatformTenantRow>;
 export type UserSearchRow = Infer<typeof vUserSearchRow>;
+export type MyTenantRequest = Infer<typeof vMyTenantRequest>;
+export type PendingTenantRequest = Infer<typeof vPendingTenantRequest>;
 export type ConversationRow = Infer<typeof vConversationRow>;
 export type MessageView = Infer<typeof vMessageView>;
 export type ReportedMessage = Infer<typeof vReportedMessage>;
