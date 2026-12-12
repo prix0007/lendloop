@@ -183,3 +183,11 @@ Cross-cutting: counters equal a full recount after randomised operations (D18) i
 - [docs/PRODUCTION.md](docs/PRODUCTION.md): what is required before real users, including the SOC 2 organisational controls that code cannot provide.
 - [docs/CONTRACTS.md](docs/CONTRACTS.md): frozen contracts and file ownership for the multi-agent build.
 - [DESIGN.md](DESIGN.md): the visual design system (tokens, type, components). Derived from the getdesign `airbnb` template (visual system only), with Noto Sans and an accent tuned for WCAG AA.
+
+## Live deployment
+
+Production runs at **https://lendloop.prix0007.dev**. The subdomain setup (DNS records for Vercel and Clerk) is in [docs/PRODUCTION.md](docs/PRODUCTION.md#12-custom-subdomain-lendloopprix0007dev).
+
+## License
+
+[MIT](LICENSE) © 2026 Prince Anuragi ([prix0007.dev](https://prix0007.dev))

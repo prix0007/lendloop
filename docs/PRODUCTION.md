@@ -85,6 +85,7 @@ Before launch and annually after: commission an independent test covering tenant
 
 ## 11. Pre-launch checklist
 
+- [ ] DNS for `lendloop.prix0007.dev` and Clerk subdomains verified (section 12)
 - [ ] Production Convex deployment with its own env vars and secrets
 - [ ] Clerk production instance, JWT template `convex`, MFA policy, webhook secret
 - [ ] n8n in queue mode behind TLS, workflows imported and activated, error workflow assigned
@@ -95,3 +96,22 @@ Before launch and annually after: commission an independent test covering tenant
 - [ ] Branch protection and required reviews enabled
 - [ ] Pen test completed and findings resolved
 - [ ] `npm run ci`, `npm run check:final` and the Playwright suite green on the release commit
+
+## 12. Custom subdomain (lendloop.prix0007.dev)
+
+No code changes are needed. The CSP reads the Clerk host from the publishable key, and the Convex origin from `NEXT_PUBLIC_CONVEX_URL`. All app links are relative. Add the records below at the DNS provider for `prix0007.dev`. Copy the exact target values from each dashboard, because Clerk's targets are specific to your instance.
+
+| Host | Type | Target | Purpose |
+|------|------|--------|---------|
+| `lendloop` | CNAME | value shown by Vercel (Project → Domains), usually `cname.vercel-dns.com` | The web app |
+| `clerk.lendloop` | CNAME | `frontend-api.clerk.services` | Clerk Frontend API (the `pk_live_` key resolves to this host) |
+| `accounts.lendloop` | CNAME | `accounts.clerk.services` | Clerk hosted account pages |
+| `clkmail.lendloop` | CNAME | from the Clerk dashboard | Clerk email sending |
+| `clk._domainkey.lendloop`, `clk2._domainkey.lendloop` | CNAME | from the Clerk dashboard | DKIM for Clerk email |
+
+Steps:
+1. In Vercel, add `lendloop.prix0007.dev` to the project, then create the CNAME. If Cloudflare manages DNS, use "DNS only" (grey cloud) for every record above, because Clerk and Vercel each issue their own certificates.
+2. Create the Clerk **production** instance with the application domain `lendloop.prix0007.dev`. Add the Clerk records, wait for Clerk to verify them and issue certificates, then copy `pk_live_…` and `sk_live_…` into Vercel's environment variables.
+3. In Clerk production: create the `convex` JWT template, require email verification (the platform-admin bootstrap matches on email), and point the webhook at `https://<prod-deployment>.convex.site/clerk-webhook`. Then set `CLERK_WEBHOOK_SECRET` and `CLERK_JWT_ISSUER_DOMAIN=https://clerk.lendloop.prix0007.dev` in the Convex production env.
+4. Optional: put n8n on `n8n.prix0007.dev` with a CNAME to the Fly app. Otherwise keep `*.fly.dev`. Either way, set Convex `N8N_WEBHOOK_URL` to the HTTPS URL.
+5. Check: `curl -sI https://lendloop.prix0007.dev | grep -i content-security-policy` should show `https://clerk.lendloop.prix0007.dev`. Then sign in once and run `platform:bootstrap`.
