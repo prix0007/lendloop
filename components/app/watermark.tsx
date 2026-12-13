@@ -13,7 +13,7 @@ export function Watermark() {
       aria-hidden="true"
       focusable="false"
       data-testid="watermark"
-      className="pointer-events-none fixed inset-0 z-20 h-full w-full text-foreground opacity-[0.035] select-none print:hidden forced-colors:hidden"
+      className="pointer-events-none fixed inset-0 z-20 h-full w-full text-foreground opacity-[0.01] select-none print:hidden forced-colors:hidden"
     >
       <defs>
         <pattern id="ll-watermark" width="280" height="180" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
