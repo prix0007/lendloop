@@ -88,7 +88,7 @@ Before launch and annually after: commission an independent test covering tenant
 - [ ] DNS for `lendloop.prix0007.dev` and Clerk subdomains verified (section 12)
 - [ ] Production Convex deployment with its own env vars and secrets
 - [ ] Clerk production instance, JWT template `convex`, MFA policy, webhook secret
-- [ ] n8n in queue mode behind TLS, workflows imported and activated, error workflow assigned
+- [ ] n8n on Fly (section 13): owner account created, MFA on, workflows imported and activated, error workflow assigned
 - [ ] Real SMTP with SPF, DKIM, DMARC
 - [ ] Alerts and on-call defined
 - [ ] Backup and restore drill completed
@@ -113,5 +113,55 @@ Steps:
 1. In Vercel, add `lendloop.prix0007.dev` to the project, then create the CNAME. If Cloudflare manages DNS, use "DNS only" (grey cloud) for every record above, because Clerk and Vercel each issue their own certificates.
 2. Create the Clerk **production** instance with the application domain `lendloop.prix0007.dev`. Add the Clerk records, wait for Clerk to verify them and issue certificates, then copy `pk_live_…` and `sk_live_…` into Vercel's environment variables.
 3. In Clerk production: create the `convex` JWT template, require email verification (the platform-admin bootstrap matches on email), and point the webhook at `https://<prod-deployment>.convex.site/clerk-webhook`. Then set `CLERK_WEBHOOK_SECRET` and `CLERK_JWT_ISSUER_DOMAIN=https://clerk.lendloop.prix0007.dev` in the Convex production env.
-4. Optional: put n8n on `n8n.prix0007.dev` with a CNAME to the Fly app. Otherwise keep `*.fly.dev`. Either way, set Convex `N8N_WEBHOOK_URL` to the HTTPS URL.
+4. n8n: deploy it to Fly with section 13. You can give it `n8n.prix0007.dev` (CNAME to the Fly app) or keep `*.fly.dev`. Either way, `scripts/fly-n8n.sh convex-env` sets Convex `N8N_WEBHOOK_URL`.
 5. Check: `curl -sI https://lendloop.prix0007.dev | grep -i content-security-policy` should show `https://clerk.lendloop.prix0007.dev`. Then sign in once and run `platform:bootstrap`.
+
+## 13. n8n on Fly.io
+
+Files: `deploy/fly/n8n/` (`fly.toml`, `Dockerfile`, `.dockerignore`) and `scripts/fly-n8n.sh`.
+
+The setup is one always-on `shared-cpu-1x` machine with 1 GB of RAM. It uses SQLite on a 1 GB volume and the same pinned image as `docker-compose.yml` (`n8nio/n8n:2.49.9`). Costs:
+- the machine: about US$6 a month
+- the volume: a few cents a month
+
+The machine stays on because the overdue-reminder Schedule trigger has to fire, and the loan-event webhook shouldn't wait for a cold start. Mailpit and Postgres aren't used here. Notifications go to the mock channel until you set up SMTP.
+
+Order of operations (Convex prod must exist first, since n8n needs its `.convex.site` URL):
+
+```bash
+fly auth login                                   # once
+FLY_APP=lendloop-n8n scripts/fly-n8n.sh setup     # app + 1 GB volume (billing starts)
+scripts/fly-n8n.sh secrets                        # generates HMAC + encryption keys into deploy/fly/n8n/.env.fly, stages them
+scripts/fly-n8n.sh deploy                         # build on Fly's builder, deploy https://<app>.fly.dev
+#  -> immediately open https://<app>.fly.dev and create the n8n owner account (see "Editor lock-down")
+scripts/fly-n8n.sh import                         # import the 4 committed workflows (inactive)
+#  -> in the n8n UI: activate request notification, overdue reminders, error handler
+scripts/fly-n8n.sh convex-env                     # set N8N_INBOUND_SECRET, CONVEX_INBOUND_SECRET, N8N_WEBHOOK_URL on Convex prod
+CONVEX_SITE_URL=https://<prod>.convex.site scripts/verify-integration.sh   # signed end-to-end check
+scripts/fly-n8n.sh status
+```
+
+App names on Fly are global. If `lendloop-n8n` is taken, set `FLY_APP` to another name for every command; the hostname and webhook URL follow it. `FLY_REGION` defaults to `iad`, near Convex Cloud.
+
+**Secrets.**
+- `deploy/fly/n8n/.env.fly` holds the only copy of `N8N_ENCRYPTION_KEY`, so store it in your password manager. Losing it loses the n8n credential store.
+- The file is git-ignored, and the build only uploads `n8n/workflows` to Fly's builder (`.dockerignore`).
+- The script never prints secret values.
+- To rotate: edit the file, re-run `secrets` and `deploy`, then `convex-env`.
+
+**Editor lock-down.**
+- The n8n editor is public until an owner exists. Create the owner account straight after the first deploy, then turn on MFA in n8n (Settings → Personal).
+- Telemetry, templates, the public API and community packages are switched off in `fly.toml`.
+- To hide the editor completely after setup: add `N8N_DISABLE_UI = "true"` to `[env]` and redeploy. Webhooks keep working. Remove it again when you need to edit.
+
+**SMTP.**
+1. Create an n8n credential named `LendLoop SMTP` in the UI.
+2. Set `SMTP_ENABLED=true` and `SMTP_FROM` in `.env.fly`.
+3. Run `secrets` and `deploy`.
+
+**Custom hostname (optional).**
+1. `fly certs add n8n.prix0007.dev --app <app>`.
+2. Add the CNAME `n8n` → `<app>.fly.dev`.
+3. Change `HOST` in `scripts/fly-n8n.sh` (or the `-e` values on deploy) and re-run `deploy` and `convex-env`.
+
+**Backups.** Snapshots of the volume are daily, kept for 5 days by default (`fly volumes snapshots list`). The workflows themselves are in git.

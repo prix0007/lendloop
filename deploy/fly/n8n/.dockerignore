@@ -1,0 +1,5 @@
+# Build context is the repo root; send only the workflows to the Fly builder.
+# Keeps .env.local, n8n/.env, node_modules and everything else off the remote builder.
+*
+!n8n/workflows/
+!n8n/workflows/*.json

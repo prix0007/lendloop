@@ -1,0 +1,64 @@
+# LendLoop n8n on Fly.io: one always-on machine, SQLite on a persistent volume.
+# Deploy with scripts/fly-n8n.sh (it passes --app and this config). See docs/PRODUCTION.md section 13.
+# Secrets (never in this file): N8N_ENCRYPTION_KEY, N8N_INBOUND_SECRET, CONVEX_INBOUND_SECRET,
+# CONVEX_SITE_URL, SMTP_ENABLED, SMTP_FROM.
+
+app = "lendloop-n8n"
+primary_region = "iad" # near Convex Cloud (us-east); change with FLY_REGION when you run setup
+
+[env]
+  # Database: SQLite on the volume. Fine for one machine at MVP volume.
+  DB_TYPE = "sqlite"
+  DB_SQLITE_POOL_SIZE = "2"
+  # Public URL. Fly terminates TLS, so trust one proxy hop.
+  N8N_PROTOCOL = "https"
+  N8N_PORT = "5678"
+  N8N_LISTEN_ADDRESS = "0.0.0.0"
+  N8N_PROXY_HOPS = "1"
+  N8N_SECURE_COOKIE = "true"
+  # Code nodes: task runners, require('crypto') and $env for HMAC signing (D19).
+  N8N_RUNNERS_ENABLED = "true"
+  N8N_RUNNERS_MODE = "internal"
+  NODE_FUNCTION_ALLOW_BUILTIN = "crypto"
+  N8N_BLOCK_ENV_ACCESS_IN_NODE = "false"
+  CODE_ENABLE_STDOUT = "true"
+  # Retention: 7 days / 10k executions (D21). Execution data contains notification text.
+  EXECUTIONS_DATA_PRUNE = "true"
+  EXECUTIONS_DATA_MAX_AGE = "168"
+  EXECUTIONS_DATA_PRUNE_MAX_COUNT = "10000"
+  EXECUTIONS_DATA_SAVE_ON_SUCCESS = "none"
+  GENERIC_TIMEZONE = "UTC"
+  TZ = "UTC"
+  # No phone-home, no public API, no community packages.
+  N8N_DIAGNOSTICS_ENABLED = "false"
+  N8N_PERSONALIZATION_ENABLED = "false"
+  N8N_VERSION_NOTIFICATIONS_ENABLED = "false"
+  N8N_TEMPLATES_ENABLED = "false"
+  N8N_PUBLIC_API_DISABLED = "true"
+  N8N_COMMUNITY_PACKAGES_ENABLED = "false"
+  # Memory headroom on a 1 GB machine.
+  NODE_OPTIONS = "--max-old-space-size=768"
+
+[[mounts]]
+  source = "n8n_data"
+  destination = "/home/node/.n8n"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 5678
+  force_https = true
+  # Always on: the overdue-reminder Schedule trigger must fire, and webhooks must not cold-start.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "60s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
