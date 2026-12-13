@@ -5,6 +5,7 @@ import { ConvexClientProvider } from "@/components/providers/convex-client-provi
 import { EnsureUser } from "@/components/providers/ensure-user";
 import { Toaster } from "@/components/ui/sonner";
 import { DevCredit } from "@/components/app/dev-credit";
+import { Watermark } from "@/components/app/watermark";
 import { Suspense } from "react";
 import "./globals.css";
 
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </ConvexClientProvider>
           </ClerkProvider>
         </Suspense>
+        <Watermark />
         <DevCredit />
       </body>
     </html>
