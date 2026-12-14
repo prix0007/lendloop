@@ -57,3 +57,6 @@ next-env.d.ts
 # Playwright artifacts (screenshots, traces)
 e2e/test-results/
 playwright-report/
+
+# Any *.env file (e.g. .clerk.env) holds secrets
+*.env
