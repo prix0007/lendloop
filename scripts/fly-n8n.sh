@@ -6,6 +6,8 @@
 #   scripts/fly-n8n.sh secrets      generate/keep secrets in deploy/fly/n8n/.env.fly and stage them on Fly
 #   scripts/fly-n8n.sh deploy       build and deploy (also applies staged secrets)
 #   scripts/fly-n8n.sh import       import the committed workflows (inactive) into n8n
+#   scripts/fly-n8n.sh smtp-credential  create the "LendLoop SMTP" credential (Resend settings, empty password)
+#   scripts/fly-n8n.sh activate     publish (activate) the three production workflows
 #   scripts/fly-n8n.sh convex-env   set the matching N8N_* secrets and webhook URL on Convex prod
 #   scripts/fly-n8n.sh status       machine status and the /healthz check
 #
@@ -101,13 +103,35 @@ cmd_deploy() {
 cmd_import() {
   need fly
   fly ssh console --app "$APP" --user node -C "n8n import:workflow --separate --input=/workflows"
-  echo "Imported (inactive). Activate them in the n8n UI: request notification, overdue reminders, error handler."
+  echo "Imported (inactive). Next: '$0 smtp-credential' then '$0 activate'."
+}
+
+cmd_smtp_credential() {
+  need fly; need base64
+  # The workflows reference credential id "lendloop-smtp"; publishing fails until it exists.
+  # No secret here: paste the Resend API key into the credential's password field in the n8n UI.
+  local json='[{"id":"lendloop-smtp","name":"LendLoop SMTP","type":"smtp","data":{"user":"resend","password":"","host":"smtp.resend.com","port":465,"secure":true}}]'
+  local b64; b64="$(printf '%s' "$json" | base64 | tr -d '\n')"
+  fly ssh console --app "$APP" --user node \
+    -C "sh -c 'echo $b64 | base64 -d > /tmp/smtp.json && n8n import:credentials --input=/tmp/smtp.json; rm -f /tmp/smtp.json'"
+}
+
+cmd_activate() {
+  need fly
+  # Do not use `n8n execute` over SSH to test: a second n8n process locks the SQLite database.
+  local id
+  for id in lendloop-error-handler lendloop-request-notification lendloop-overdue-reminders; do
+    fly ssh console --app "$APP" --user node -C "n8n publish:workflow --id=$id"
+  done
 }
 
 cmd_convex_env() {
   need npx
   [ -f "$SECRETS_FILE" ] || die "run 'secrets' first"
-  local tmp; tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
+  CONVEX_ENV_TMP="$(mktemp)"
+  local tmp="$CONVEX_ENV_TMP"
+  # Global name so the EXIT trap still sees it after this function returns.
+  trap 'rm -f "${CONVEX_ENV_TMP:-}"' EXIT
   chmod 600 "$tmp"
   {
     printf 'N8N_INBOUND_SECRET=%s\n' "$(get_secret N8N_INBOUND_SECRET)"
@@ -115,7 +139,16 @@ cmd_convex_env() {
     printf 'N8N_WEBHOOK_URL=https://%s/%s\n' "$HOST" "$WEBHOOK_PATH"
   } >"$tmp"
   cd "$ROOT"
-  npx convex env set --prod --from-file "$tmp" --force
+  # Prefer the production deploy key in .env.convex-prod (git-ignored); otherwise the linked project's prod.
+  if [ -f "$ROOT/.env.convex-prod" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . "$ROOT/.env.convex-prod"
+    set +a
+    npx convex env set --from-file "$tmp" --force
+  else
+    npx convex env set --prod --from-file "$tmp" --force
+  fi
   echo "Convex prod: N8N_INBOUND_SECRET, CONVEX_INBOUND_SECRET, N8N_WEBHOOK_URL set."
 }
 
@@ -131,7 +164,9 @@ case "${1:-}" in
   secrets) cmd_secrets ;;
   deploy) cmd_deploy ;;
   import) cmd_import ;;
+  smtp-credential) cmd_smtp_credential ;;
+  activate) cmd_activate ;;
   convex-env) cmd_convex_env ;;
   status) cmd_status ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,17p' "$0"; exit 1 ;;
 esac

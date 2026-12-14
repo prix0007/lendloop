@@ -136,7 +136,8 @@ scripts/fly-n8n.sh secrets                        # generates HMAC + encryption 
 scripts/fly-n8n.sh deploy                         # build on Fly's builder, deploy https://<app>.fly.dev
 #  -> immediately open https://<app>.fly.dev and create the n8n owner account (see "Editor lock-down")
 scripts/fly-n8n.sh import                         # import the 4 committed workflows (inactive)
-#  -> in the n8n UI: activate request notification, overdue reminders, error handler
+scripts/fly-n8n.sh smtp-credential                # "LendLoop SMTP" credential (Resend settings, no password yet)
+scripts/fly-n8n.sh activate                       # publish request notification, overdue reminders, error handler
 scripts/fly-n8n.sh convex-env                     # set N8N_INBOUND_SECRET, CONVEX_INBOUND_SECRET, N8N_WEBHOOK_URL on Convex prod
 CONVEX_SITE_URL=https://<prod>.convex.site scripts/verify-integration.sh   # signed end-to-end check
 scripts/fly-n8n.sh status
@@ -164,6 +165,8 @@ App names on Fly are global. If `lendloop-n8n` is taken, set `FLY_APP` to anothe
 1. `fly certs add n8n.prix0007.dev --app <app>`.
 2. Add the CNAME `n8n` → `<app>.fly.dev`.
 3. Change `HOST` in `scripts/fly-n8n.sh` (or the `-e` values on deploy) and re-run `deploy` and `convex-env`.
+
+**Testing a workflow.** Use "Execute workflow" in the n8n UI. Don't run `n8n execute` over SSH: a second n8n process locks the SQLite database (`SQLITE_BUSY`).
 
 **Backups.** Snapshots of the volume are daily, kept for 5 days by default (`fly volumes snapshots list`). The workflows themselves are in git.
 
@@ -197,7 +200,7 @@ Files: `deploy/fly/web/` (`Dockerfile`, `fly.toml`, `.dockerignore`) and `script
    1. `scripts/fly-n8n.sh setup` (creates the volume)
    2. `scripts/fly-n8n.sh secrets`
    3. `scripts/fly-n8n.sh deploy`, then claim the owner account straight away
-   4. `scripts/fly-n8n.sh import`, then activate the workflows in the n8n UI
+   4. `scripts/fly-n8n.sh import`, then `smtp-credential`, then `activate`
    5. `scripts/fly-n8n.sh convex-env`
 4. **Web**:
    ```bash
