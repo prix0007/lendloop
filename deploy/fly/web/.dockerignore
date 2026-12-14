@@ -18,3 +18,7 @@ deploy
 docker-compose.yml
 *.log
 *.tsbuildinfo
+# Any secret file named *.env (e.g. .clerk.env) or .env.convex-prod
+*.env
+**/*.env
+.env.convex-prod
