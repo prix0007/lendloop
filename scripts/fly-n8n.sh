@@ -9,7 +9,7 @@
 #   scripts/fly-n8n.sh convex-env   set the matching N8N_* secrets and webhook URL on Convex prod
 #   scripts/fly-n8n.sh status       machine status and the /healthz check
 #
-# Settings (env): FLY_APP (default lendloop-n8n), FLY_REGION (default iad), FLY_ORG (default personal),
+# Settings (env): FLY_APP (default lendloop-n8n), FLY_REGION (default iad), FLY_ORG (default lendloop),
 #                 CONVEX_SITE_URL (asked for on first `secrets` run if unset).
 # This script never prints secret values.
 set -euo pipefail
@@ -19,7 +19,7 @@ DIR="$ROOT/deploy/fly/n8n"
 SECRETS_FILE="$DIR/.env.fly" # git-ignored by the .env* rule
 APP="${FLY_APP:-lendloop-n8n}"
 REGION="${FLY_REGION:-iad}"
-ORG="${FLY_ORG:-personal}"
+ORG="${FLY_ORG:-lendloop}"
 HOST="$APP.fly.dev"
 WEBHOOK_PATH="webhook/lendloop-loan-event" # path of the request-notification Webhook node
 
@@ -42,10 +42,19 @@ ensure_key() {
 
 cmd_setup() {
   need fly
-  echo "Creating Fly app '$APP' in org '$ORG'..."
-  fly apps create "$APP" --org "$ORG"
-  echo "Creating 1 GB volume n8n_data in $REGION..."
-  fly volumes create n8n_data --app "$APP" --region "$REGION" --size 1 --yes
+  if fly status --app "$APP" >/dev/null 2>&1; then
+    echo "Fly app '$APP' already exists."
+  else
+    echo "Creating Fly app '$APP' in org '$ORG'..."
+    fly apps create "$APP" --org "$ORG"
+  fi
+  local volumes; volumes="$(fly volumes list --app "$APP" 2>/dev/null || true)"
+  if grep -q n8n_data <<<"$volumes"; then
+    echo "Volume n8n_data already exists."
+  else
+    echo "Creating 1 GB volume n8n_data in $REGION..."
+    fly volumes create n8n_data --app "$APP" --region "$REGION" --size 1 --yes
+  fi
 }
 
 cmd_secrets() {

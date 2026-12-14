@@ -1,0 +1,20 @@
+# Build context is the repo root. Never send local secrets, build output or test tooling to the builder.
+.git
+.env*
+!.env.example
+**/.env*
+node_modules
+.next
+.convex
+.claude
+.agents
+coverage
+playwright-report
+test-results
+e2e
+tests
+n8n
+deploy
+docker-compose.yml
+*.log
+*.tsbuildinfo

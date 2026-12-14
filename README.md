@@ -186,7 +186,7 @@ Cross-cutting: counters equal a full recount after randomised operations (D18) i
 
 ## Live deployment
 
-Production runs at **https://lendloop.prix0007.dev**. The subdomain setup (DNS records for Vercel and Clerk) is in [docs/PRODUCTION.md](docs/PRODUCTION.md#12-custom-subdomain-lendloopprix0007dev).
+Production runs at **https://lendloop.prix0007.dev**. It runs on Fly.io (web and n8n), Convex Cloud and Clerk. The launch steps are in [docs/PRODUCTION.md](docs/PRODUCTION.md#14-web-app-on-flyio-mvp-production), and the DNS for the subdomain is in [section 12](docs/PRODUCTION.md#12-custom-subdomain-lendloopprix0007dev).
 
 ## License
 
