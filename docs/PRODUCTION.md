@@ -105,17 +105,17 @@ No code changes are needed. The CSP reads the Clerk host from the publishable ke
 |------|------|--------|---------|
 | `lendloop` | CNAME | `lendloop-web.fly.dev` (or the A/AAAA records `scripts/fly-web.sh domain` prints) | The web app on Fly (section 14) |
 | `_acme-challenge.lendloop` | CNAME | value printed by `scripts/fly-web.sh domain` | Fly's TLS certificate validation |
-| `clerk.lendloop` | CNAME | `frontend-api.clerk.services` | Clerk Frontend API (the `pk_live_` key resolves to this host) |
-| `accounts.lendloop` | CNAME | `accounts.clerk.services` | Clerk hosted account pages |
-| `clkmail.lendloop` | CNAME | from the Clerk dashboard | Clerk email sending |
-| `clk._domainkey.lendloop`, `clk2._domainkey.lendloop` | CNAME | from the Clerk dashboard | DKIM for Clerk email |
+| `clerk` | CNAME | `frontend-api.clerk.services` | Clerk Frontend API (the `pk_live_` key resolves to this host) |
+| `accounts` | CNAME | `accounts.clerk.services` | Clerk hosted account pages |
+| `clkmail` | CNAME | from the Clerk dashboard | Clerk email sending |
+| `clk._domainkey`, `clk2._domainkey` | CNAME | from the Clerk dashboard | DKIM for Clerk email |
 
 Steps:
 1. Run `scripts/fly-web.sh domain`, then create the `lendloop` and `_acme-challenge.lendloop` records it prints. If Cloudflare manages DNS, set every record above to "DNS only" (grey cloud), because Clerk and Fly each issue their own certificates.
-2. Create the Clerk **production** instance with the application domain `lendloop.prix0007.dev`. Add the Clerk records, wait for Clerk to verify them and issue certificates, then put `pk_live_…` in `deploy/fly/web/.env.build` and set `sk_live_…` with `scripts/fly-web.sh secrets` (section 14).
-3. In Clerk production: create the `convex` JWT template, require email verification (the platform-admin bootstrap matches on email), and point the webhook at `https://<prod-deployment>.convex.site/clerk-webhook`. Then set `CLERK_WEBHOOK_SECRET` and `CLERK_JWT_ISSUER_DOMAIN=https://clerk.lendloop.prix0007.dev` in the Convex production env.
+2. Create the Clerk **production** instance (clone the development instance; primary application). Clerk puts its instance on the root domain `prix0007.dev`, so its records sit at the root and the issuer is `https://clerk.prix0007.dev`. The app on `lendloop.prix0007.dev` is a subdomain of it. Add the Clerk records, wait for Clerk to verify them and issue certificates, then put `pk_live_…` in `deploy/fly/web/.env.build` and set `sk_live_…` with `scripts/fly-web.sh secrets` (section 14).
+3. In Clerk production: create the `convex` JWT template, require email verification (the platform-admin bootstrap matches on email), and point the webhook at `https://<prod-deployment>.convex.site/clerk-webhook`. Then set `CLERK_WEBHOOK_SECRET` and `CLERK_JWT_ISSUER_DOMAIN=https://clerk.prix0007.dev` in the Convex production env.
 4. n8n: deploy it to Fly with section 13. You can give it `n8n.prix0007.dev` (CNAME to the Fly app) or keep `*.fly.dev`. Either way, `scripts/fly-n8n.sh convex-env` sets Convex `N8N_WEBHOOK_URL`.
-5. Check: `curl -sI https://lendloop.prix0007.dev | grep -i content-security-policy` should show `https://clerk.lendloop.prix0007.dev`. Then sign in once and run `platform:bootstrap`.
+5. Check: `curl -sI https://lendloop.prix0007.dev | grep -i content-security-policy` should show `https://clerk.prix0007.dev`. Then sign in once and run `platform:bootstrap`.
 
 ## 13. n8n on Fly.io
 
@@ -214,7 +214,7 @@ Files: `deploy/fly/web/` (`Dockerfile`, `fly.toml`, `.dockerignore`) and `script
 6. **Verify**: `CONVEX_SITE_URL=https://<name>.convex.site scripts/verify-integration.sh`, then one real loan request end to end.
 
 **Notes.**
-- The CSP picks up the production Clerk host (`clerk.lendloop.prix0007.dev`) from the `pk_live_` key and the Convex origin from `NEXT_PUBLIC_CONVEX_URL`, so nothing needs editing.
+- The CSP picks up the production Clerk host (`clerk.prix0007.dev`) from the `pk_live_` key and the Convex origin from `NEXT_PUBLIC_CONVEX_URL`, so nothing needs editing.
 - Changing either public value means redeploying the web app, because they're compiled in.
 - Rollback: `fly releases --app lendloop-web` lists releases. Redeploy a previous image with `fly deploy --image <ref> --app lendloop-web`.
 - Scaling: `fly scale count 2 --app lendloop-web` adds a second machine; Convex and n8n are unaffected.

@@ -2,7 +2,7 @@
 # LendLoop web (Next.js standalone) on Fly.io. Full walkthrough: docs/PRODUCTION.md section 14.
 #
 #   scripts/fly-web.sh setup     create the Fly app (no machines yet, so no cost)
-#   scripts/fly-web.sh secrets   set CLERK_SECRET_KEY on Fly (read silently, never echoed)
+#   scripts/fly-web.sh secrets   set CLERK_SECRET_KEY on Fly (hidden prompt, or piped: pbpaste | scripts/fly-web.sh secrets)
 #   scripts/fly-web.sh deploy    build on Fly's builder and deploy (billing starts with the first machine)
 #   scripts/fly-web.sh domain    attach lendloop.prix0007.dev and print the DNS records Fly needs
 #   scripts/fly-web.sh status    machine status, cert status and a header check
@@ -52,7 +52,13 @@ cmd_setup() {
 cmd_secrets() {
   need fly
   local key
-  read -r -s -p "CLERK_SECRET_KEY (input hidden): " key; echo
+  if [ -t 0 ]; then
+    read -r -s -p "CLERK_SECRET_KEY (input hidden): " key; echo
+  else
+    # Piped in (e.g. `pbpaste | scripts/fly-web.sh secrets`) when no terminal is available.
+    IFS= read -r key || true
+    key="${key//[[:space:]]/}"
+  fi
   [[ "$key" =~ ^sk_(live|test)_[A-Za-z0-9]+$ ]] || die "that does not look like a Clerk secret key"
   printf 'CLERK_SECRET_KEY=%s\n' "$key" | fly secrets import --app "$APP" --stage
   unset key
