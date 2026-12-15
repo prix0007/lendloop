@@ -8,11 +8,12 @@ primary_region = "iad"
 [http_service]
   internal_port = 3000
   force_https = true
-  # Scale to zero when idle is fine for the web tier: Convex and n8n hold all state and schedules.
-  # Keep one machine warm to avoid a cold start on the first visit.
-  auto_stop_machines = "stop"
+  # Scale to zero when idle: Convex and n8n hold all state and schedules, so the web tier is stateless.
+  # "suspend" snapshots memory, so the first request after idle resumes in well under a second
+  # (a full stop/start takes several seconds). Suspended machines bill only for their root filesystem.
+  auto_stop_machines = "suspend"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
 
   [http_service.concurrency]
     type = "requests"
