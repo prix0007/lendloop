@@ -218,3 +218,34 @@ Files: `deploy/fly/web/` (`Dockerfile`, `fly.toml`, `.dockerignore`) and `script
 - Changing either public value means redeploying the web app, because they're compiled in.
 - Rollback: `fly releases --app lendloop-web` lists releases. Redeploy a previous image with `fly deploy --image <ref> --app lendloop-web`.
 - Scaling: `fly scale count 2 --app lendloop-web` adds a second machine; Convex and n8n are unaffected.
+
+## 15. Release pipeline (GitHub Actions)
+
+`.github/workflows/deploy.yml` deploys production. It runs when you **publish a GitHub Release**, or when you start it manually from the Actions tab ("Deploy", then "Run workflow").
+
+1. **CI:** the full CI suite (`ci.yml`, reused through `workflow_call`) runs first: typecheck, lint, contracts, tests, build, `npm audit` and gitleaks. If any of it fails, nothing deploys.
+2. **Convex:** `npx convex deploy`. The backend goes first, because schema changes are additive and the current web app keeps working against the new backend.
+3. **Web:** `flyctl deploy` builds on Fly's remote builder.
+4. **Smoke test:** `/`, `/privacy`, `/terms` and `/sign-in` must return 200, and the CSP header must be present.
+
+```bash
+gh release create v1.0.0 --generate-notes      # tag + release, which triggers the deploy
+gh run watch                                    # follow it
+```
+
+**Where the values live.** Everything is in the GitHub environment `production` (Settings, then Environments).
+
+| Name | Kind | Source |
+|------|------|--------|
+| `CONVEX_DEPLOY_KEY` | secret | Convex dashboard, production deploy key (same as `.env.convex-prod`) |
+| `FLY_API_TOKEN` | secret | `fly tokens create deploy --app lendloop-web` (can deploy `lendloop-web` only, expires after 1 year) |
+| `NEXT_PUBLIC_CONVEX_URL` | variable | public |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | variable | public |
+
+**Access.** Only `main` and `v*` tags may use the `production` environment, so pull requests, including those from forks, never see these secrets. Optionally, add yourself under "Required reviewers" on the environment so each deploy waits for your click.
+
+**Not covered by the pipeline.**
+- n8n. It changes rarely, so deploy it with `scripts/fly-n8n.sh deploy`, and run `import` and `activate` when the workflows change.
+- Runtime secrets (`CLERK_SECRET_KEY`, the n8n HMAC secrets). They stay on Fly and Convex.
+
+**Rotation.** When the Fly token expires, or if it leaks, run `fly tokens create deploy --app lendloop-web --expiry 8760h | gh secret set FLY_API_TOKEN --env production`, then revoke the old token (`fly tokens list --app lendloop-web`).

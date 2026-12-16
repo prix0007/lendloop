@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call: # reused by deploy.yml as the release gate
 
 permissions:
   contents: read

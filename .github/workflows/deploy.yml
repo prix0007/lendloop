@@ -1,0 +1,71 @@
+name: Deploy
+
+# Release to production: publish a GitHub Release (e.g. `gh release create v1.2.0 --generate-notes`),
+# or run manually from the Actions tab. The full CI suite must pass first.
+# Secrets live only in the "production" environment, which only main and v* tags may use,
+# so pull requests (including from forks) can never reach them.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never interrupt a deploy halfway
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://lendloop.prix0007.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # 1. Backend first: schema changes are additive, so the old web app keeps working against it.
+      - name: Deploy Convex (production)
+        run: npx convex deploy
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+
+      # 2. Web app on Fly. NEXT_PUBLIC_* are public values (environment variables, not secrets);
+      #    CLERK_SECRET_KEY is already a Fly runtime secret and never enters the build.
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1.6
+      - name: Deploy web (Fly)
+        run: |
+          flyctl deploy . \
+            --app lendloop-web \
+            --config deploy/fly/web/fly.toml \
+            --dockerfile deploy/fly/web/Dockerfile \
+            --ignorefile deploy/fly/web/.dockerignore \
+            --remote-only \
+            --build-arg "NEXT_PUBLIC_CONVEX_URL=${{ vars.NEXT_PUBLIC_CONVEX_URL }}" \
+            --build-arg "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      # 3. Smoke test the live site: pages answer and the security policy is present.
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          for path in / /privacy /terms /sign-in; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "https://lendloop.prix0007.dev$path")
+            echo "$path -> $code"
+            [ "$code" = "200" ]
+          done
+          headers=$(curl -sI --max-time 30 https://lendloop.prix0007.dev/)
+          grep -qi '^content-security-policy:' <<<"$headers"
+          echo "CSP present"
