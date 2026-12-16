@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { BrandMark } from "@/components/app/brand-mark";
+import { LegalLinks } from "@/components/legal/legal-links";
 
 export function JoinShell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
@@ -20,6 +21,11 @@ export function JoinShell({ children, wide = false }: { children: React.ReactNod
       >
         {children}
       </main>
+      <footer className="border-t bg-background">
+        <div className={`mx-auto w-full px-4 py-5 sm:px-6 ${wide ? "max-w-6xl" : "max-w-xl"}`}>
+          <LegalLinks />
+        </div>
+      </footer>
     </div>
   );
 }

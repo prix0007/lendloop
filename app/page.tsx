@@ -2,6 +2,7 @@ import { CalendarCheck, MessageCircle, PackagePlus } from "lucide-react";
 import { BrandMark } from "@/components/app/brand-mark";
 import { LandingAuthEntry } from "@/components/tenancy/landing-auth-entry";
 import { LandingToolList } from "@/components/tenancy/public-tool-list";
+import { LegalLinks } from "@/components/legal/legal-links";
 
 const STEPS = [
   {
@@ -77,8 +78,9 @@ export default function LandingPage() {
         </section>
       </main>
       <footer className="border-t">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 text-[13px] text-muted-foreground sm:px-6">
-          LendLoop · a neighbourhood tool-lending board
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-muted-foreground sm:px-6">
+          <span>LendLoop · a neighbourhood tool-lending board</span>
+          <LegalLinks />
         </div>
       </footer>
     </div>

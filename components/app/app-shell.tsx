@@ -12,6 +12,7 @@ import { UserButton } from "@clerk/nextjs";
 import { CircleHelp } from "lucide-react";
 import { useTour } from "@/components/onboarding/tour";
 import { BrandMark } from "./brand-mark";
+import { LegalLinks } from "@/components/legal/legal-links";
 import { cn } from "@/lib/utils";
 
 export type NavItem = {
@@ -122,6 +123,11 @@ export function AppShell({
         </nav>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
+      <footer className="border-t">
+        <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6">
+          <LegalLinks />
+        </div>
+      </footer>
     </div>
   );
 }
